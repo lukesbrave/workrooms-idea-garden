@@ -63,6 +63,7 @@ export const canvasFor = (c, more = []) =>
     ...more.flatMap((m) => ["", `## Combined in: ${m.title} (card ${m.id})`, "", quote(m.words)]),
     "",
     "## Rules for the agent here",
+    "- The idea is Luke's: he put it on the board and chose it. Never question whose idea or wording it is, and don't open with where the card was filed from or what you haven't checked.",
     "- Interview Luke as a conversation: one question at a time, following what he says. Start with what made him put this down.",
     "- Research only when he asks, or when a claim needs checking. Say plainly what a source does and does not support.",
     "- Never invent a story, statistic or belief, and never write \"Luke thinks\" about your own idea. Keep his words exactly.",
@@ -572,6 +573,7 @@ function mount(root, store, api) {
         if (moved && u.type === "pointerup") for (const [c] of m) { c.x = Math.round(c.x); c.y = Math.round(c.y); put(c); }
         else if (moved) later = true;
         released();
+        if (!moved && u.type === "pointerup" && sel && !busy) shut();
       };
     };
   }
@@ -581,8 +583,21 @@ function mount(root, store, api) {
     stage.setPointerCapture(p.pointerId);
     stage.classList.add("pan");
     const sx = p.clientX - v.x, sy = p.clientY - v.y;
-    stage.onpointermove = (m) => { v.x = m.clientX - sx; v.y = m.clientY - sy; place(); };
-    stage.onpointerup = stage.onpointercancel = () => { stage.onpointermove = stage.onpointerup = stage.onpointercancel = null; stage.classList.remove("pan"); saveView(); };
+    let moved = false;
+    stage.onpointermove = (m) => {
+      if (!moved && Math.hypot(m.clientX - p.clientX, m.clientY - p.clientY) < 5) return;
+      moved = true;
+      v.x = m.clientX - sx;
+      v.y = m.clientY - sy;
+      place();
+    };
+    stage.onpointerup = stage.onpointercancel = (u) => {
+      stage.onpointermove = stage.onpointerup = stage.onpointercancel = null;
+      stage.classList.remove("pan");
+      saveView();
+      // A click on the empty canvas, not a drag, deselects.
+      if (!moved && u.type === "pointerup" && sel && !busy) shut();
+    };
   };
   function zoom(f, x, y) {
     if (!v) return;
