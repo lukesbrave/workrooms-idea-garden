@@ -357,7 +357,9 @@ function mount(root, store, api) {
   /** Cards from the store: a place for each (new ones get a free spot), and which are combined into another. */
   function build() {
     const doc = store.doc(), seeds = store.cards();
-    const fresh = !seeds.some((s) => doc.pos[s.id]);
+    const placed = seeds.map((s) => doc.pos[s.id]).filter(Boolean), fresh = !placed.length;
+    // New cards line up in rows above what is already there.
+    const x0 = Math.min(...placed.map((q) => q.x)), y0 = Math.min(...placed.map((q) => q.y)) - 170;
     const n = {}, o = { opinion: [0, 0], "proof / demo": [860, 40], "utility how-to": [0, 480], unsorted: [860, 330] };
     for (const s of seeds) {
       if (doc.pos[s.id]) continue;
@@ -369,7 +371,6 @@ function mount(root, store, api) {
         y = oy + Math.floor(k / cols) * 150 + ((k * 53) % 26);
       } else {
         const all = seeds.map((q) => doc.pos[q.id]).filter(Boolean);
-        const x0 = Math.min(...all.map((q) => q.x)), y0 = Math.min(...all.map((q) => q.y)) - 170;
         let k = 0;
         do { x = x0 + (k % 6) * 245; y = y0 - Math.floor(k / 6) * 150; k++; } while (k < 300 && all.some((q) => Math.abs(q.x - x) < W + 10 && Math.abs(q.y - y) < 120));
       }
