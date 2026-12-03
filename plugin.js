@@ -75,13 +75,6 @@ const CSS = `
 .ig-menu{position:absolute;z-index:70;min-width:180px;max-width:250px;padding:6px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px;box-shadow:0 8px 26px rgb(0 0 0/.25)}.ig .ig-menu>button{display:block;width:100%;text-align:left;border:0;background:none}.ig .ig-menu>button:hover,.ig .ig-menu>button:focus-visible,.ig .ig-stk button:hover{background:var(--surface-inset)}.ig-sws{display:flex;gap:6px;padding:6px 8px;flex-wrap:wrap}.ig-stk{display:grid;grid-template-columns:repeat(6,1fr)}.ig .ig-stk button{border:0;background:none;font-size:22px;padding:4px}
 .ig-open .ig-dock{left:calc(50% - min(200px,50%))}
 @container (max-width:1060px){.ig-dock{bottom:62px}}
-.ig-tabs{display:flex;gap:2px;padding:3px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:11px;pointer-events:auto}.ig .ig-tabs button{border:0;background:none;padding:4px 12px;border-radius:8px}.ig .ig-tabs button.on{background:var(--surface-inverse);color:var(--text-inverse);font-weight:600}
-.ig-pipe{position:absolute;left:0;right:0;top:62px;bottom:0;display:none;gap:12px;overflow:auto;padding:0 14px 14px;outline:none;align-items:flex-start}.ig-v-pipe .ig-pipe{display:flex}
-.ig-v-pipe .ig-stage,.ig-v-pipe .ig-dock,.ig-v-pipe .ig-bar,.ig-v-pipe .ig-tray,.ig-v-pipe .ig-top>span:last-child{display:none}
-.ig-col{flex:0 0 232px;background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid color-mix(in srgb,currentColor 10%,transparent);border-radius:14px;padding:10px;min-height:120px}.ig-col h3{margin:2px 4px 10px;font-size:13px;display:flex;justify-content:space-between;color:var(--text-subtle)}
-.ig-pc{background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:11px;padding:10px 12px;margin-bottom:8px;cursor:default;user-select:none}.ig-pc.pick{outline:2px solid #4b9bff}.ig-pc b{display:block;line-height:1.3;font-size:13.5px}.ig-pc small{display:block;margin-top:5px;font-size:12px;color:var(--text-subtle)}
-.ig-pc.stuck{border-color:#e4572e}.ig-pc .ig-stuck{display:inline-block;margin-top:6px;background:#e4572e;color:#fff;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:600}.ig .ig-pc button{margin-top:7px;padding:2px 9px;font-size:12.5px}
-.ig-hid{position:absolute;right:14px;top:14px;z-index:57;max-width:300px;max-height:60%;overflow:auto;font-size:12.5px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:11px;padding:7px 12px;display:none}.ig-v-pipe .ig-hid.some{display:block}.ig-hid summary{cursor:pointer;font-weight:600}.ig-hid div{display:flex;justify-content:space-between;gap:8px;margin-top:6px;align-items:center}.ig .ig-hid button{padding:1px 7px}
 .ig-note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:24px}
 `;
 
@@ -113,21 +106,6 @@ export const agentOf = (doc) => {
   const a = ((doc.settings || {}).explore || {}).agent;
   return /^[0-9a-f]{64}$/.test(a || "") ? a : AGENT;
 };
-
-/* The pipeline: Luke's videos past the garden, one column per Content OS status. */
-export const STAGES = [
-  ["idea", "Script desk"], ["waiting_for_luke", "Waiting on you"], ["ready_to_shoot", "Ready to shoot"], ["in_progress", "Shooting"],
-  ["ready_to_edit", "Ready to edit"], ["for_review", "Cut for review"], ["revision", "Changes"], ["ready_to_post", "Ready to post"],
-  ["scheduled", "Scheduled"], ["published", "Published"],
-];
-export const STUCK_DAYS = 30;
-export function parsePipeline(text) {
-  try {
-    const raw = JSON.parse(String(text).replace(/^\s*```(?:json)?\s*/, "").replace(/\s*```\s*$/, ""));
-    return Array.isArray(raw && raw.pipeline) ? raw.pipeline.filter((c) => c && typeof c.id === "string" && typeof c.title === "string" && STAGES.some(([s]) => s === c.status)) : [];
-  } catch { return []; }
-}
-export const daysSince = (iso, now = Date.now()) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 864e5)) : null; };
 
 export function parseCards(text) {
   const raw = JSON.parse(String(text).replace(/^\s*```(?:json)?\s*/, "").replace(/\s*```\s*$/, ""));
@@ -179,11 +157,10 @@ export function createStore(session, scope, changed) {
   const key = `${KEY2}:${scope}`;
   const local = read(key);
   let doc = merge(emptyDoc(), local || fromV1(read(`${KEY}:${scope}`)));
-  let pipe = [], remote = "", cards = null, cardsRev = "", status = "", closed = false, pushing = false, again = false, timer, retry = 2000, loaded = false, pulling = null;
+  let remote = "", cards = null, cardsRev = "", status = "", closed = false, pushing = false, again = false, timer, retry = 2000, loaded = false, pulling = null;
   const self = {
     doc: () => doc,
     cards: () => cards,
-    pipeline: () => pipe,
     status: () => status,
     /** Set one entry (stamped now) and save soon. */
     set(part, id, value) {
@@ -217,7 +194,7 @@ export function createStore(session, scope, changed) {
       }
       loaded = true;
       if (!c) throw new Error("The board has no ideas in it yet.");
-      if (c.id !== cardsRev) { cards = parseCards(c.content); pipe = parsePipeline(c.content); cardsRev = c.id; }
+      if (c.id !== cardsRev) { cards = parseCards(c.content); cardsRev = c.id; }
       for (const [id, p] of Object.entries(doc.pending)) if (!p.done && cards.some((q) => squash(q.words).includes(squash(p.text)) || squash(q.title) === squash(p.text))) self.set("pending", id, { ...p, done: true });
       write(key, doc);
       if (stable(doc) !== remote) schedule(1500);
@@ -359,8 +336,6 @@ function mount(root, store, api) {
   let v = read(viewKey), sel = null, busy = false, err = "", dragging = false, later = false, gone = false;
   let tool = "select", stamp = STICKERS[0], editing = null, rec = null, last = null, shown = null;
   const picks = new Set();
-  const modeKey = `${KEY2}:mode:${api.scope}`;
-  let mode = read(modeKey) === "pipe" ? "pipe" : "garden", pipeSel = null;
   if (!v || !(v.z > 0) || !Number.isFinite(v.x) || !Number.isFinite(v.y)) v = null;
   const S = { cards: [], notes: [] };
   const el = (t, c, x) => {
@@ -387,10 +362,7 @@ function mount(root, store, api) {
   dock.append(strip, tools);
   // A press here keeps the focus where it is, so text being typed is not cut short.
   dock.onmousedown = (e) => e.preventDefault();
-  const pipeEl = el("div", "ig-pipe"), tabs = el("div", "ig-tabs"), hid = el("details", "ig-hid");
-  pipeEl.tabIndex = -1;
-  pipeEl.onpointerdown = (p) => { if (p.target === pipeEl || p.target.matches(".ig-col,.ig-col h3")) { pipeSel = null; pipeEl.focus({ preventScroll: true }); renderPipe(); } };
-  root.append(stage, pipeEl, hid, top, bar, tray, dock, pane);
+  root.append(stage, top, bar, tray, dock, pane);
 
   const form = el("form", "ig-add"), input = el("input"), addBtn = el("button", "main", "Add");
   input.placeholder = "Drop an idea…";
@@ -398,7 +370,7 @@ function mount(root, store, api) {
   addBtn.type = "submit";
   form.append(input, addBtn);
   const addErr = el("span", "ig-err"), note = el("span");
-  top.append(tabs, form, addErr, note);
+  top.append(form, addErr, note);
   form.onsubmit = async (e) => {
     e.preventDefault();
     const text = input.value.trim();
@@ -454,7 +426,6 @@ function mount(root, store, api) {
       if (!now || now.t !== r.t) continue;
       if (r.was) store.set(r.part, r.id, r.was);
       else if (r.part === "notes") store.set("notes", r.id, { gone: true });
-      else if (r.part === "settings") store.set("settings", r.id, {});
     }
     picks.clear();
     update();
@@ -612,8 +583,6 @@ function mount(root, store, api) {
     }
     drawStrip();
     drawTools();
-    drawTabs();
-    renderPipe();
     if (v) place();
   }
 
@@ -740,62 +709,6 @@ function mount(root, store, api) {
       for (const q of cards) { q.c = c; put(q); }
       for (const q of notes) if (q.kind !== "sticker") putNote({ ...q, c });
     });
-  }
-  function drawTabs() {
-    root.classList.toggle("ig-v-pipe", mode === "pipe");
-    tabs.replaceChildren();
-    for (const [k, l] of [["garden", "Garden"], ["pipe", "Pipeline"]]) {
-      const b = btn(l, () => {
-        if (mode === k) return;
-        mode = k;
-        write(modeKey, k);
-        stopEdit();
-        if (sel) { sel = null; pane.classList.remove("open"); }
-        picks.clear();
-        pipeSel = null;
-        update();
-        (k === "pipe" ? pipeEl : stage).focus({ preventScroll: true });
-      }, mode === k ? "on" : "");
-      b.setAttribute("aria-pressed", String(mode === k));
-      tabs.append(b);
-    }
-  }
-  const hiddenPipe = (id) => !!((store.doc().settings || {})["pipe:" + id] || {}).hidden;
-  const hidePipe = (id, h) => act(h ? "remove" : "put back", () => set("settings", "pipe:" + id, { hidden: h }));
-  /** Columns by Content OS status; each card shows how long it has sat there. Read only: cards move as the stations work. */
-  function renderPipe() {
-    const keepX = pipeEl.scrollLeft, all = store.pipeline(), ch = chats();
-    const live = all.filter((c) => !hiddenPipe(c.id)), gone = all.filter((c) => hiddenPipe(c.id));
-    if (pipeSel && !live.some((c) => c.id === pipeSel)) pipeSel = null;
-    pipeEl.replaceChildren();
-    for (const [s, label] of STAGES) {
-      const cs = live.filter((c) => c.status === s).sort((a, b) => (a.since || "").localeCompare(b.since || ""));
-      const col = el("section", "ig-col"), h = el("h3");
-      h.append(el("span", "", label), el("span", "", String(cs.length)));
-      col.append(h);
-      for (const c of cs) {
-        const d = daysSince(c.since), stuck = s !== "published" && d != null && d >= STUCK_DAYS;
-        const e = el("div", "ig-pc" + (stuck ? " stuck" : "") + (pipeSel === c.id ? " pick" : ""));
-        e.tabIndex = 0;
-        e.dataset.id = c.id;
-        e.append(el("b", "", c.title));
-        const bits = [d == null ? "" : d === 0 ? "Here since today" : `${d} day${d === 1 ? "" : "s"} here`];
-        if (c.children) bits.push(`${c.children} clip${c.children === 1 ? "" : "s"} or posts`);
-        e.append(el("small", "", bits.filter(Boolean).join(" · ")));
-        if (stuck) e.append(el("span", "ig-stuck", "Stuck"));
-        const chat = ch[c.id];
-        if (chat) e.append(btn("Open its chat", () => api.explore(c, [], chat, () => {}).catch(() => {})));
-        e.onpointerdown = (p) => { if (p.target.closest("button")) return; pipeSel = c.id; e.focus({ preventScroll: true }); pipeEl.querySelectorAll(".pick").forEach((q) => q.classList.remove("pick")); e.classList.add("pick"); };
-        col.append(e);
-      }
-      pipeEl.append(col);
-    }
-    hid.replaceChildren(el("summary", "", `Removed (${gone.length})`));
-    hid.classList.toggle("some", gone.length > 0);
-    for (const c of gone) { const r = el("div", "", c.title); r.append(btn("Put back", () => hidePipe(c.id, false))); hid.append(r); }
-    if (!all.length) pipeEl.append(el("p", "", "Nothing past the garden yet."));
-    pipeEl.scrollLeft = keepX;
-    if (pipeSel) { const f = [...pipeEl.querySelectorAll(".ig-pc")].find((q) => q.dataset.id === pipeSel); if (f && root.contains(document.activeElement) && pipeEl.contains(document.activeElement)) f.focus({ preventScroll: true }); }
   }
   const stopEdit = () => { if (editing) { const e = node(editing); if (e) e.blur(); } };
   function bin(cards, w, label) {
@@ -1280,10 +1193,6 @@ function mount(root, store, api) {
       if (shown) { done(); shutMenu(); }
       else if (tool !== "select") { done(); tool = "select"; drawTools(); }
       else if (sel || picks.size) { done(); shut(); }
-      else if (pipeSel) { done(); pipeSel = null; renderPipe(); }
-    } else if ((k.key === "Backspace" || k.key === "Delete") && mode === "pipe") {
-      // Off the board only: the Content OS card stays. Undo or "Put back" brings it back.
-      if (pipeSel && pipeEl.contains(t)) { done(); const id = pipeSel; pipeSel = null; hidePipe(id, true); pipeEl.focus({ preventScroll: true }); }
     } else if ((k.key === "Backspace" || k.key === "Delete") && (stage.contains(t) || t === root || t === document.body)) {
       // Ideas go to "Let go" (the Content OS card stays); notes, text and stickers are deleted. Both undo.
       const { cards, notes } = picked();
