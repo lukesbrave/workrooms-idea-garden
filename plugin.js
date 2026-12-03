@@ -198,6 +198,8 @@ export function createStore(session, scope, changed) {
       for (const [id, p] of Object.entries(doc.pending)) if (!p.done && cards.some((q) => squash(q.words).includes(squash(p.text)) || squash(q.title) === squash(p.text))) self.set("pending", id, { ...p, done: true });
       write(key, doc);
       if (stable(doc) !== remote) schedule(1500);
+      // A save can land even when Workrooms reported it as failed; once the shared copy matches, nothing is waiting.
+      else if (status.startsWith("Not synced")) status = "";
       status = status.startsWith("Couldn't load") ? "" : status;
       changed();
     } catch (e) {
@@ -213,6 +215,8 @@ export function createStore(session, scope, changed) {
       const head = await session.canvas.read(LAYOUT);
       if (closed) return;
       if (head) doc = merge(doc, parseDoc(head.content));
+      // Workrooms refuses two saves of one Canvas in the same second: wait instead of counting it as a failure.
+      if (head && head.created_at * 1000 > Date.now() - 1100) { pushing = false; again = false; return schedule(1200); }
       const body = stable(doc);
       if (!head || stable(parseDoc(head.content)) !== body) await session.canvas.save(LAYOUT, body, head ? head.id : undefined);
       remote = body;
@@ -221,7 +225,8 @@ export function createStore(session, scope, changed) {
       say("");
     } catch (e) {
       // A conflict or a hiccup: what changed is kept on this device and tried again.
-      if (retry > 4000) say(`Not synced yet. ${(e && e.message) || e}`);
+      // Only after about half a minute of trying: quick edits often bump into each other and then settle.
+      if (retry >= 16000) say(`Not synced yet. ${(e && e.message) || e}`);
       retry = Math.min(60000, retry * 2);
       again = false;
       schedule(retry);
