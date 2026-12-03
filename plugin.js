@@ -38,7 +38,7 @@ const CSS = `
 .ig-stage{position:absolute;inset:0;touch-action:none;cursor:grab;background-image:radial-gradient(color-mix(in srgb,currentColor 18%,transparent) 1px,transparent 1px);background-size:26px 26px}
 .ig-stage.pan{cursor:grabbing}.ig-world{position:absolute;left:0;top:0;transform-origin:0 0}
 .ig-card{position:absolute;width:${W}px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:12px;padding:12px 14px 11px;cursor:grab;user-select:none;touch-action:none}
-.ig-card.drag{z-index:50;cursor:grabbing}.ig-card.over,.ig-bin.over{outline:3px solid #ffd84d}.ig-card.sel{outline:2px solid currentColor}
+.ig-card.drag{z-index:50;cursor:grabbing}.ig-card.over,.ig-bin.over{outline:3px solid #ffd84d}.ig-card.over::after{content:"Drop to group";position:absolute;left:50%;top:-12px;transform:translateX(-50%);background:#ffd84d;color:#222;font:600 11px/1 system-ui;padding:4px 8px;border-radius:999px;white-space:nowrap;pointer-events:none}.ig-card.sel{outline:2px solid currentColor}
 .ig-card b{display:block;line-height:1.3}.ig-card small{display:block;margin-top:6px;font-size:12px;color:var(--text-subtle)}
 .ig-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 .ig-tag{display:inline-block;margin-top:7px;background:#ffd84d;color:#14233f;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:600}
@@ -157,7 +157,7 @@ export function createStore(session, scope, changed) {
   const key = `${KEY2}:${scope}`;
   const local = read(key);
   let doc = merge(emptyDoc(), local || fromV1(read(`${KEY}:${scope}`)));
-  let remote = "", cards = null, cardsRev = "", status = "", closed = false, pushing = false, again = false, timer, retry = 2000, loaded = false, pulling = null;
+  let remote = "", cards = null, cardsRev = "", status = "", closed = false, pushing = false, again = false, timer, retry = 2000, loaded = false, pulling = null, failing = 0, drawn = "";
   const self = {
     doc: () => doc,
     cards: () => cards,
@@ -176,7 +176,7 @@ export function createStore(session, scope, changed) {
     },
     dispose() { closed = true; clearTimeout(timer); write(key, doc); },
   };
-  const keep = () => { write(key, doc); schedule(1500); };
+  const keep = () => { write(key, doc); schedule(3000); };
   function schedule(ms) {
     if (closed || !loaded) return;
     clearTimeout(timer);
@@ -197,11 +197,13 @@ export function createStore(session, scope, changed) {
       if (c.id !== cardsRev) { cards = parseCards(c.content); cardsRev = c.id; }
       for (const [id, p] of Object.entries(doc.pending)) if (!p.done && cards.some((q) => squash(q.words).includes(squash(p.text)) || squash(q.title) === squash(p.text))) self.set("pending", id, { ...p, done: true });
       write(key, doc);
-      if (stable(doc) !== remote) schedule(1500);
+      if (stable(doc) !== remote) schedule(3000);
       // A save can land even when Workrooms reported it as failed; once the shared copy matches, nothing is waiting.
-      else if (status.startsWith("Not synced")) status = "";
+      else { failing = 0; if (status.startsWith("Not synced")) status = ""; }
       status = status.startsWith("Couldn't load") ? "" : status;
-      changed();
+      // Draw again only when something on the board is different: a full redraw every poll made dragging stutter.
+      const seen = stable(doc) + "\n" + cardsRev + "\n" + status;
+      if (seen !== drawn) { drawn = seen; changed(); }
     } catch (e) {
       if (!closed) say(`Couldn't load the latest. ${(e && e.message) || e}`);
       if (!cards) throw e;
@@ -218,15 +220,26 @@ export function createStore(session, scope, changed) {
       // Workrooms refuses two saves of one Canvas in the same second: wait instead of counting it as a failure.
       if (head && head.created_at * 1000 > Date.now() - 1100) { pushing = false; again = false; return schedule(1200); }
       const body = stable(doc);
-      if (!head || stable(parseDoc(head.content)) !== body) await session.canvas.save(LAYOUT, body, head ? head.id : undefined);
+      if (!head || stable(parseDoc(head.content)) !== body) {
+        try {
+          await session.canvas.save(LAYOUT, body, head ? head.id : undefined);
+        } catch (e) {
+          // Workrooms gives up waiting for the relay's receipt, or a later read picks another copy, though the save
+          // often landed all the same: look before calling it a failure.
+          const now = await session.canvas.read(LAYOUT).catch(() => null);
+          if (!now || stable(parseDoc(now.content)) !== body) throw e;
+        }
+      }
       remote = body;
       retry = 2000;
+      failing = 0;
       write(key, doc);
       say("");
     } catch (e) {
-      // A conflict or a hiccup: what changed is kept on this device and tried again.
-      // Only after about half a minute of trying: quick edits often bump into each other and then settle.
-      if (retry >= 16000) say(`Not synced yet. ${(e && e.message) || e}`);
+      // A conflict or a slow relay: what changed is kept on this device and tried again, quietly.
+      // Say so only when nothing has got through for over a minute.
+      failing = failing || Date.now();
+      if (Date.now() - failing > 60000) say(`Not synced yet. ${(e && e.message) || e}`);
       retry = Math.min(60000, retry * 2);
       again = false;
       schedule(retry);
@@ -401,6 +414,7 @@ function mount(root, store, api) {
     else if (note.className || !note.textContent) { note.className = ""; note.textContent = "Drop one idea on another to group them. Click one to open it."; }
   };
 
+  let measuring = true;
   const H = {}, WD = {}, hOf = (c) => H[c.id] || 96, on = (c) => c.where === "canvas" && !c.root;
   const saveView = () => v && write(viewKey, v);
   /** Every change of the board goes through here, so the last action can be undone. */
@@ -512,6 +526,7 @@ function mount(root, store, api) {
     const focus = world.contains(document.activeElement) && document.activeElement.dataset.id;
     const ch = chats();
     world.replaceChildren();
+    measuring = false;
     for (const c of S.cards.filter(on)) {
       const e = el("div", "ig-card" + (sel === c.id ? " sel" : picks.has(c.id) ? " pick" : ""));
       e.tabIndex = 0;
@@ -527,13 +542,15 @@ function mount(root, store, api) {
       if (k) e.append(el("span", "ig-tag plain", `+ ${k} combined`));
       if (ch[c.id]) e.append(el("span", "ig-tag", "Exploring"));
       world.append(e);
-      H[c.id] = e.offsetHeight;
       drag(e, c);
       e.onkeydown = (q) => q.key === "Enter" && q.target === e && open(c.id);
       for (const n of S.notes) if (n.on === c.id) bit(n, e);
       if (focus === c.id) e.focus({ preventScroll: true });
     }
     for (const n of loose()) bit(n, world);
+    // Measured in one go after everything is in: measuring as each is added made the page lay itself out once per card.
+    for (const e of world.querySelectorAll("[data-id]")) { H[e.dataset.id] = e.offsetHeight; if (e.classList.contains("ig-bit")) WD[e.dataset.id] = e.offsetWidth; }
+    measuring = true;
     for (const g of groupsOn()) {
       const b = box(g), e = el("div", "ig-group"), i = el("input"), q = store.doc().groups[g];
       Object.assign(e.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
@@ -595,8 +612,7 @@ function mount(root, store, api) {
     if (PAINT[n.c]) e.style.setProperty("--c", PAINT[n.c]);
     else if (n.kind === "sticky") e.style.setProperty("--c", PAINT.yellow);
     parent.append(e);
-    H[n.id] = e.offsetHeight;
-    WD[n.id] = e.offsetWidth;
+    if (measuring) { H[n.id] = e.offsetHeight; WD[n.id] = e.offsetWidth; }
     dragBit(e, n);
   }
   function edit(id) {
