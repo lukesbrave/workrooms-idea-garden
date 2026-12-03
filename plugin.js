@@ -73,6 +73,7 @@ const CSS = `
 .ig-strip{padding:6px 10px;gap:8px;font-size:12.5px}.ig .ig-strip button:not(.ig-sw){padding:2px 9px}.ig .ig-tools button{border:0;background:none;padding:7px 9px;display:grid;place-content:center;border-radius:10px}.ig .ig-tools button.on{background:var(--surface-inverse);color:var(--text-inverse)}.ig-tools i{width:1px;height:20px;background:currentColor;opacity:.2;margin:0 3px}
 .ig .ig-sw{width:20px;height:20px;padding:0;border-radius:50%;background:var(--c,transparent)}.ig .ig-sw.on{outline:2px solid currentColor;outline-offset:1px}
 .ig-menu{position:absolute;z-index:70;min-width:180px;max-width:250px;padding:6px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px;box-shadow:0 8px 26px rgb(0 0 0/.25)}.ig .ig-menu>button{display:block;width:100%;text-align:left;border:0;background:none}.ig .ig-menu>button:hover,.ig .ig-menu>button:focus-visible,.ig .ig-stk button:hover{background:var(--surface-inset)}.ig-sws{display:flex;gap:6px;padding:6px 8px;flex-wrap:wrap}.ig-stk{display:grid;grid-template-columns:repeat(6,1fr)}.ig .ig-stk button{border:0;background:none;font-size:22px;padding:4px}
+.ig-open .ig-dock{left:calc(50% - min(200px,50%))}
 @container (max-width:1060px){.ig-dock{bottom:62px}}
 .ig-note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:24px}
 `;
@@ -735,12 +736,14 @@ function mount(root, store, api) {
   function drawStrip() {
     strip.replaceChildren();
     const { cards, notes } = picked(), n = cards.length + notes.length;
-    strip.style.display = n && !sel ? "" : "none";
-    if (!n || sel) return;
+    strip.style.display = n ? "" : "none";
+    root.classList.toggle("ig-open", !!sel);
+    if (!n) return;
     if (n > 1) strip.append(el("span", "", `${n} selected`));
     const tint = [...cards, ...notes.filter((q) => q.kind !== "sticker")];
     if (tint.length) strip.append(swatches(tint.every((q) => (q.c || null) === (tint[0].c || null)) ? tint[0].c : undefined, paintPicks));
-    for (const [l, f] of actions()) strip.append(btn(l, f));
+    // With an idea open, its panel has the actions; the strip only colours it.
+    if (!sel) for (const [l, f] of actions()) strip.append(btn(l, f));
   }
 
   /** A small menu at a point; `up` puts it above the point. */
@@ -1150,7 +1153,6 @@ function mount(root, store, api) {
         b.append(r);
       }
     }
-    b.append(el("div", "ig-lab", "Colour"), swatches(c.c, (k) => act("colour", () => { c.c = k; put(c); })));
     const r = el("div", "ig-row");
     const off = (w, label) => () => { bin([c], w, label); shut(); };
     r.append(btn("Park it", off("park", "park")), btn("Let it go", off("gone", "let go")));
