@@ -95,7 +95,7 @@ export const canvasFor = (c, more = []) =>
     "## Rules for the agent here",
     "- The idea is Luke's: he put it on the board and chose it. Never question whose idea or wording it is, and don't open with where the card was filed from or what you haven't checked.",
     "- Interview Luke as a conversation: one question at a time, following what he says. Start with what made him put this down.",
-    "- Research only when he asks, or when a claim needs checking. Say plainly what a source does and does not support.",
+    "- After the first interview round, offer Gemini Deep Research once and run it only when he says yes: follow /Users/Shared/BraveBrand/Agents/Simon/content-workshop/stations/1-idea-garden/RESEARCH_PASS.md. Say plainly what a source does and does not support.",
     "- Never invent a story, statistic or belief, and never write \"Luke thinks\" about your own idea. Keep his words exactly.",
     "- If the idea does not hold up, say so: he reshapes it or sends it back to the garden.",
     "- When he says it is ready: draft the brief for his yes before anything moves. The card stays in the vault until then.",
