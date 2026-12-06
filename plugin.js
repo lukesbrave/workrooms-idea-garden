@@ -59,7 +59,7 @@ const CSS = `
 .ig-tag.plain{background:var(--surface-inset);color:inherit;margin-right:6px}
 .ig-top{position:absolute;left:14px;top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 28px);pointer-events:none}.ig-top .ig-err{margin:0}
 .ig-add{display:flex;gap:6px;pointer-events:auto}.ig-add input{width:min(300px,55vw);font:inherit;color:inherit;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:9px;padding:6px 12px}
-.ig{container-type:inline-size}.ig-stage{outline:none}.ig-stage.t-select{cursor:default}.ig-stage.t-text,.ig-stage.t-sticky,.ig-stage.t-sticker{cursor:crosshair}.ig-stage.t-hand .ig-card,.ig-stage.t-hand .ig-group,.ig-stage.t-hand .ig-bit{pointer-events:none}
+.ig{container-type:inline-size}.ig-stage,.ig-stage *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}.ig-stage input{-webkit-user-select:text;user-select:text}.ig-card:focus:not(:focus-visible),.ig-bit:focus:not(:focus-visible){outline:none}.ig-stage{outline:none}.ig-stage.t-select{cursor:default}.ig-stage.t-text,.ig-stage.t-sticky,.ig-stage.t-sticker{cursor:crosshair}.ig-stage.t-hand .ig-card,.ig-stage.t-hand .ig-group,.ig-stage.t-hand .ig-bit{pointer-events:none}
 .ig-card.pick,.ig-bit.pick{outline:2px solid #4b9bff}.ig-card.paint{background:color-mix(in srgb,var(--c) 26%,var(--surface-panel));border-color:var(--c)}
 .ig-group.paint{background:color-mix(in srgb,var(--c) 16%,transparent);border-color:var(--c)}.ig-group>button{position:absolute;top:10px;right:12px;width:18px;height:18px;padding:0;border-radius:50%;background:var(--c,transparent)}.ig-group input{width:calc(100% - 52px)}
 .ig-bit{position:absolute;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;white-space:pre-wrap;overflow-wrap:anywhere}.ig-bit.drag{z-index:51;cursor:grabbing}
@@ -887,6 +887,9 @@ function mount(root, store, api) {
   /** Follows one press on `e`. `move(dx, dy, event)` in board units, then `end(moved, event)`. */
   function press(e, p, move, end) {
     p.stopPropagation();
+    // No text selection or native drag while moving things (Safari and Workrooms on the Mac highlight it otherwise).
+    if (!e.isContentEditable) p.preventDefault();
+    try { getSelection().removeAllRanges(); } catch {}
     stage.focus({ preventScroll: true });
     e.setPointerCapture(p.pointerId);
     dragging = true;
