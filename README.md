@@ -33,3 +33,18 @@ around the station it's at. Read only: it reads the board data, layout and sugge
 Tests: `node --test tests/*.mjs` (pure helpers; reads the live suggestions file on Brave-HQ).
 
 Install or update: Workrooms -> Settings -> Plugins -> Manage plugins.
+
+## Script viewer
+
+Any HTML file attached to a message (Script desk sends `script.html` with `files`) shows as a script card: title, beats,
+words and rough length, with **Open beside chat** (a tab next to the conversation, with A−/A+ text size), **Read here**
+(inside the message) and **Download**. It works on any device with this plugin, because the file comes from Workrooms'
+own media store, not from Brave-HQ's disk.
+
+The HTML is cleaned before it's drawn: an allowlist of text tags and attributes, no scripts, frames, images, forms or
+event handlers, no outside URLs (CSS `url()` and `@import` are removed). It's drawn in its own shadow root, so its styles
+stay inside it; page selectors (`html`, `body`, `:root`) are pointed at the viewer's boxes, and width media queries
+become container queries so the script's narrow layout kicks in inside a side tab. In-page links (`#beat-3`) scroll
+within the viewer. The last 12 scripts opened are kept on the device, so a reopened tab still shows its script.
+
+Tests: `node --test tests/*.mjs` (`tests/script-viewer.test.mjs`).
