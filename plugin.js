@@ -12,7 +12,7 @@ export const inject = ["react", "pages", "relay", "navigation"];
 
 const BOARD = "15621d03-a4b1-4409-8ced-b8abc1e125d3";
 const LAYOUT = "73e784e1-45f9-4a52-ba64-0f1395914ca1";
-const GARDEN = "47d7d8fa-d5f9-4978-831a-c89db8673735";
+const GARDEN = "da1dbd2f-fc9c-4a88-9125-d73d805d3ff3";
 const POLL_MS = 20000;
 const AGENT = "3b6b757e0baac9dfd36139e318c060869a121444d4852fce55faa17bcb1940ec";
 const W = 210;
