@@ -890,6 +890,7 @@ function mount(root, store, api) {
     // Measured in one go after everything is in: measuring as each is added made the page lay itself out once per card.
     for (const e of world.querySelectorAll("[data-id]")) { H[e.dataset.id] = e.offsetHeight; if (e.classList.contains("ig-bit")) WD[e.dataset.id] = e.offsetWidth; }
     measuring = true;
+    if (!dragging) unstack();
     for (const g of groupsOn()) {
       const b = box(g), e = el("div", "ig-group"), i = el("input"), q = store.doc().groups[g];
       Object.assign(e.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
@@ -927,6 +928,25 @@ function mount(root, store, api) {
     drawStrip();
     drawTools();
     if (v) place();
+  }
+
+  /** Cards grew taller with the new look, so ones saved close together overlap. Any card whose top sits on a card above it
+   *  in the same column moves down just enough to clear it. Only overlapping cards move; nothing else changes. */
+  function unstack() {
+    const cs = S.cards.filter(on).sort((a, b) => a.y - b.y || a.x - b.x), moved = [];
+    for (let i = 0; i < cs.length; i++) {
+      const c = cs[i];
+      for (let j = 0; j < i; j++) {
+        const o = cs[j];
+        if (Math.abs(o.x - c.x) < W / 2 && c.y >= o.y && c.y < o.y + hOf(o) + 10) {
+          c.y = o.y + hOf(o) + 14;
+          moved.push(c);
+          j = -1; // look again from the top: the new spot may sit on another card
+        }
+      }
+    }
+    if (!moved.length) return;
+    for (const c of new Set(moved)) { put(c); const e = node(c.id); if (e) e.style.top = c.y + "px"; }
   }
 
   /* Text, post-its and stickers. A sticker on an idea is drawn inside its card, so it goes where the card goes. */
