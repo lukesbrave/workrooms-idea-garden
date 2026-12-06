@@ -82,7 +82,8 @@ const CSS = `
 @container (max-width:1060px){.ig-dock{bottom:62px}}
 .ig-sugbtn{pointer-events:auto;display:inline-flex;gap:6px;align-items:center}.ig-badge{background:#ffd84d;color:#14233f;border-radius:999px;padding:0 7px;font-size:12px;font-weight:700}
 .ig-scard{background:var(--surface-inset);border-radius:10px;padding:10px 12px;margin:6px 0 10px}.ig-scard small{display:block;margin-top:6px;font-size:12.5px;color:var(--text-subtle);white-space:pre-wrap}
-.ig-lane{margin-top:12px}.ig-tag.warn{background:#f58078;color:#2a0d0a;margin-right:6px}
+.ig-lane{margin-top:12px}.ig-intro{background:var(--surface-inset);border-radius:12px;padding:12px 14px;margin:0 0 6px}.ig-intro p{margin:0 0 6px}.ig-intro small{color:var(--text-subtle);font-size:12px}
+.ig-pill{display:inline-block;margin:7px 6px 0 0;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;line-height:1.5}.ig-pill.essay{background:#b59cf0;color:#1d1236}.ig-pill.demo{background:#83bdf5;color:#0b2440}.ig-pill.sub{background:none;color:inherit;font-weight:500;border:1px solid color-mix(in srgb,currentColor 30%,transparent)}.ig-dir{display:block;margin-top:8px;font-size:12.5px}.ig-dir b{display:inline}.ig-tag.warn{background:#f58078;color:#2a0d0a;margin-right:6px}
 .ig-note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:24px}
 `;
 
@@ -133,10 +134,16 @@ export function parseSuggestions(text) {
         id: x.id, title: x.title.trim(), lane: lanes.includes(x.lane) ? x.lane : "data",
         type: x.type === "essay" || x.type === "demo" ? x.type : "", why: typeof x.why === "string" ? x.why : "",
         verified: x.verified !== false, evidence: typeof x.evidence === "string" ? x.evidence : "",
+        subtype: typeof x.subtype === "string" ? x.subtype.trim().slice(0, 30) : "",
       }));
-    return { read: typeof d.read === "string" ? d.read : "", items };
+    return { read: typeof d.read === "string" ? d.read : "", summary: typeof d.summary === "string" ? d.summary.trim() : "", items };
   } catch { return null; }
 }
+/** "2026-12-07" as "7 Dec 2026"; anything else as given. */
+export const niceDate = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+  return m ? `${+m[3]} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+m[2] - 1]} ${m[1]}` : s || "an unknown date";
+};
 /** What Luke chose for one suggestion: "added", "dismissed" or null. */
 export const decisionOf = (doc, id) => {
   const d = (((doc && doc.settings) || {})[`learn:${id}`] || {}).d;
@@ -588,7 +595,11 @@ function mount(root, store, api) {
     spane.replaceChildren();
     const hd = el("header"), b = el("div", "ig-body"), x = btn("✕", closeSug);
     x.setAttribute("aria-label", "Close");
-    hd.append(el("h2", "", `From Learn, read of ${sug.read || "unknown date"}`), x);
+    hd.append(el("h2", "", "Ideas for this week"), x);
+    const intro = el("div", "ig-intro");
+    intro.append(el("p", "", sug.summary || "Here's what Learn found in your channel's numbers this week, and what it suggests you make next. Add the ones you like to the board; dismiss the rest and Learn will stop suggesting that kind of thing."));
+    intro.append(el("small", "", `From Learn · read of ${niceDate(sug.read)}`));
+    b.append(intro);
     const decided = sug.items.filter((q) => decisionOf(doc, q.id));
     if (!n) b.append(el("p", "ig-lab", "Nothing waiting. New suggestions come each Monday."));
     for (const [lane, label] of LANES) {
@@ -599,11 +610,14 @@ function mount(root, store, api) {
         const card = el("div", "ig-scard"), d = decisionOf(doc, q.id);
         card.append(el("b", "", q.title));
         const tags = el("div");
-        if (q.type) tags.append(el("span", "ig-tag plain", q.type));
+        if (q.type) tags.append(el("span", `ig-pill ${q.type}`, q.type === "essay" ? "Essay" : "Demo"));
+        if (q.subtype) tags.append(el("span", "ig-pill sub", q.subtype));
         if (!q.verified) tags.append(el("span", "ig-tag warn", "unverified"));
         if (d) tags.append(el("span", "ig-tag plain", d === "added" ? "on the board" : "dismissed"));
         if (tags.childNodes.length) card.append(tags);
-        if (q.why) card.append(el("small", "", q.why));
+        const [why, dir] = (q.why || "").split(/\s*Title direction:\s*/);
+        if (why) card.append(el("small", "", why));
+        if (dir) { const t = el("span", "ig-dir"); t.append(el("b", "", "Title direction: "), document.createTextNode(dir)); card.append(t); }
         const r = el("div", "ig-row");
         if (d) r.append(btn("Undo", () => { store.set("settings", `learn:${q.id}`, { d: null }); update(); }));
         else r.append(

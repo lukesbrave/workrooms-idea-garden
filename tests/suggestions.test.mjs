@@ -18,7 +18,7 @@ test("bad or missing input gives null, never throws", () => {
   for (const t of ["", "not json", "{}", '{"v":2,"suggestions":[]}', '{"v":1}', undefined, null]) assert.equal(parseSuggestions(t), null);
   const s = parseSuggestions('```json\n{"v":1,"suggestions":[{"id":"a","title":" T ","lane":"weird"},{"title":"no id"},{"id":"b","title":""}]}\n```');
   assert.equal(s.items.length, 1);
-  assert.deepEqual(s.items[0], { id: "a", title: "T", lane: "data", type: "", why: "", verified: true, evidence: "" });
+  assert.deepEqual(s.items[0], { id: "a", title: "T", lane: "data", type: "", why: "", verified: true, evidence: "", subtype: "" });
 });
 
 test("decisions live in settings and merge like any entry", () => {
@@ -41,4 +41,13 @@ test("idea text carries title, why and evidence", () => {
   assert.equal(t.split("\n")[0], "T");
   assert.match(t, /Because\./);
   assert.match(t, /read of 2026-12-07\. Evidence: reads\/x\.md; bets in content-workshop/);
+});
+
+test("summary, subtype and dates for the friendly header", async () => {
+  const m = await import("../plugin.js");
+  const s = m.parseSuggestions(JSON.stringify({ v: 1, read: "2026-12-07", summary: " Hi ", suggestions: [{ id: "a", title: "T", subtype: "website" }] }));
+  assert.equal(s.summary, "Hi");
+  assert.equal(s.items[0].subtype, "website");
+  assert.equal(m.niceDate("2026-12-07"), "7 Dec 2026");
+  assert.equal(m.parseSuggestions(JSON.stringify({ v: 1, suggestions: [] })).summary, "");
 });
