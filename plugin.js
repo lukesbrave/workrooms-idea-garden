@@ -113,6 +113,7 @@ export const canvasFor = (c, more = []) =>
     "- Never invent a story, statistic or belief, and never write \"Luke thinks\" about your own idea. Keep his words exactly.",
     "- If the idea does not hold up, say so: he reshapes it or sends it back to the garden.",
     "- When he says it is ready: draft the brief for his yes before anything moves. The card stays in the vault until then.",
+    "- Deliver the brief and the script in this Canvas (add `## Brief` / `## Script` below the idea; replace it with each new draft), so Luke can read it beside the chat on any device. Never hand him a file path or an HTML link: he can't open Brave-HQ files from his MacBook.",
   ].join("\n");
 
 /** Who Explore opens with: the agent in the layout's settings, else Simon. */
