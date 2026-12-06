@@ -8,11 +8,16 @@
 // "Explore this idea" starts a Solo chat with the agent named in the layout's settings (Simon until one is): the idea goes
 // in its Canvas, and a first message wakes the agent.
 // Text, post-its and stickers are the board's own; they are never ideas or Content OS cards.
+// "Suggestions" opens Learn's suggestion cards (station 8): JSON in the Canvas of a third channel, written each Monday.
+// Add to board drops one on the board as an idea, the same way Add does; Dismiss hides it. Either choice is kept in the
+// layout's settings ("learn:<id>"), so every device agrees and Learn can read what Luke chose.
 
 export const inject = ["react", "pages", "relay", "navigation"];
 
 const BOARD = "15621d03-a4b1-4409-8ced-b8abc1e125d3";
 const LAYOUT = "73e784e1-45f9-4a52-ba64-0f1395914ca1";
+const SUGGEST = "e9974f46-e6a3-451a-a830-855e53b33845";
+const LANES = [["data", "From your data"], ["remake", "Remake a winner"], ["outside", "From outside"]];
 const POLL_MS = 20000;
 const AGENT = "3b6b757e0baac9dfd36139e318c060869a121444d4852fce55faa17bcb1940ec";
 const W = 210;
@@ -75,6 +80,9 @@ const CSS = `
 .ig-menu{position:absolute;z-index:70;min-width:180px;max-width:250px;padding:6px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px;box-shadow:0 8px 26px rgb(0 0 0/.25)}.ig .ig-menu>button{display:block;width:100%;text-align:left;border:0;background:none}.ig .ig-menu>button:hover,.ig .ig-menu>button:focus-visible,.ig .ig-stk button:hover{background:var(--surface-inset)}.ig-sws{display:flex;gap:6px;padding:6px 8px;flex-wrap:wrap}.ig-stk{display:grid;grid-template-columns:repeat(6,1fr)}.ig .ig-stk button{border:0;background:none;font-size:22px;padding:4px}
 .ig-open .ig-dock{left:calc(50% - min(200px,50%))}
 @container (max-width:1060px){.ig-dock{bottom:62px}}
+.ig-sugbtn{pointer-events:auto;display:inline-flex;gap:6px;align-items:center}.ig-badge{background:#ffd84d;color:#14233f;border-radius:999px;padding:0 7px;font-size:12px;font-weight:700}
+.ig-scard{background:var(--surface-inset);border-radius:10px;padding:10px 12px;margin:6px 0 10px}.ig-scard small{display:block;margin-top:6px;font-size:12.5px;color:var(--text-subtle);white-space:pre-wrap}
+.ig-lane{margin-top:12px}.ig-tag.warn{background:#f58078;color:#2a0d0a;margin-right:6px}
 .ig-note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:24px}
 `;
 
@@ -112,6 +120,33 @@ export function parseCards(text) {
   if (!raw || !Array.isArray(raw.cards)) throw new Error("The board data has no cards in it.");
   return raw.cards.filter((c) => c && typeof c.id === "string" && typeof c.title === "string");
 }
+
+/** Learn's suggestions Canvas, or null when it is missing or not in a form this version knows. Never throws. */
+export function parseSuggestions(text) {
+  try {
+    const d = JSON.parse(String(text).replace(/^\s*```(?:json)?\s*/, "").replace(/\s*```\s*$/, ""));
+    if (!d || d.v !== 1 || !Array.isArray(d.suggestions)) return null;
+    const lanes = LANES.map(([k]) => k);
+    const items = d.suggestions
+      .filter((x) => x && typeof x.id === "string" && x.id && typeof x.title === "string" && x.title.trim())
+      .map((x) => ({
+        id: x.id, title: x.title.trim(), lane: lanes.includes(x.lane) ? x.lane : "data",
+        type: x.type === "essay" || x.type === "demo" ? x.type : "", why: typeof x.why === "string" ? x.why : "",
+        verified: x.verified !== false, evidence: typeof x.evidence === "string" ? x.evidence : "",
+      }));
+    return { read: typeof d.read === "string" ? d.read : "", items };
+  } catch { return null; }
+}
+/** What Luke chose for one suggestion: "added", "dismissed" or null. */
+export const decisionOf = (doc, id) => {
+  const d = (((doc && doc.settings) || {})[`learn:${id}`] || {}).d;
+  return d === "added" || d === "dismissed" ? d : null;
+};
+export const undecided = (doc, sug) => (sug ? sug.items.filter((x) => !decisionOf(doc, x.id)).length : 0);
+/** The idea's words when a suggestion goes on the board: the evidence travels with it into Explore. */
+export const learnText = (x, read) =>
+  [x.title, x.why, `From Learn (station 8), read of ${read || "unknown date"}.${x.evidence ? ` Evidence: ${x.evidence};` : ""} bets in content-workshop/stations/8-learn/LEDGER.md.`]
+    .filter(Boolean).join("\n\n");
 
 /* The shared layout: maps of entries, each entry stamped with when it changed (`t`). Version 3 added notes and settings;
    earlier plugins refuse it rather than save it without them. */
@@ -164,10 +199,11 @@ export function createStore(session, scope, changed) {
   const key = `${KEY2}:${scope}`;
   const local = read(key);
   let doc = merge(emptyDoc(), local || fromV1(read(`${KEY}:${scope}`)));
-  let remote = "", cards = null, cardsRev = "", status = "", closed = false, pushing = false, again = false, timer, retry = 2000, loaded = false, pulling = null, failing = 0, drawn = "";
+  let remote = "", cards = null, cardsRev = "", sug = null, sugRev = "", status = "", closed = false, pushing = false, again = false, timer, retry = 2000, loaded = false, pulling = null, failing = 0, drawn = "";
   const self = {
     doc: () => doc,
     cards: () => cards,
+    suggestions: () => sug,
     status: () => status,
     /** Set one entry (stamped now) and save soon. */
     set(part, id, value) {
@@ -192,7 +228,8 @@ export function createStore(session, scope, changed) {
   const say = (s) => { if (status !== s) { status = s; if (!closed) changed(); } };
   async function pullOnce() {
     try {
-      const [c, l] = await Promise.all([session.canvas.read(BOARD), session.canvas.read(LAYOUT)]);
+      // Suggestions are extra: if their Canvas can't be read, the board carries on without them.
+      const [c, l, g] = await Promise.all([session.canvas.read(BOARD), session.canvas.read(LAYOUT), session.canvas.read(SUGGEST).catch(() => undefined)]);
       if (closed) return;
       if (l) {
         const merged = merge(doc, parseDoc(l.content));
@@ -202,13 +239,17 @@ export function createStore(session, scope, changed) {
       loaded = true;
       if (!c) throw new Error("The board has no ideas in it yet.");
       if (c.id !== cardsRev) { cards = parseCards(c.content); cardsRev = c.id; }
+      if (g !== undefined) {
+        const rev = g ? g.id : "";
+        if (rev !== sugRev) { sug = g ? parseSuggestions(g.content) : null; sugRev = rev; }
+      }
       write(key, doc);
       if (stable(doc) !== remote) schedule(3000);
       // A save can land even when Workrooms reported it as failed; once the shared copy matches, nothing is waiting.
       else { failing = 0; if (status.startsWith("Not synced")) status = ""; }
       status = status.startsWith("Couldn't load") ? "" : status;
       // Draw again only when something on the board is different: a full redraw every poll made dragging stutter.
-      const seen = stable(doc) + "\n" + cardsRev + "\n" + status;
+      const seen = stable(doc) + "\n" + cardsRev + "\n" + sugRev + "\n" + status;
       if (seen !== drawn) { drawn = seen; changed(); }
     } catch (e) {
       if (!closed) say(`Couldn't load the latest. ${(e && e.message) || e}`);
@@ -363,7 +404,7 @@ function mount(root, store, api) {
   };
   const uid = (p) => p + Date.now() + Math.random().toString(36).slice(2, 6);
   root.replaceChildren();
-  const stage = el("div", "ig-stage"), world = el("div", "ig-world"), top = el("div", "ig-top"), bar = el("div", "ig-bar"), tray = el("div", "ig-tray"), pane = el("aside", "ig-panel");
+  const stage = el("div", "ig-stage"), world = el("div", "ig-world"), top = el("div", "ig-top"), bar = el("div", "ig-bar"), tray = el("div", "ig-tray"), pane = el("aside", "ig-panel"), spane = el("aside", "ig-panel ig-sug");
   const dock = el("div", "ig-dock"), strip = el("div", "ig-strip"), tools = el("div", "ig-tools");
   stage.tabIndex = -1;
   stage.append(world);
@@ -373,7 +414,9 @@ function mount(root, store, api) {
   dock.append(strip, tools);
   // A press here keeps the focus where it is, so text being typed is not cut short.
   dock.onmousedown = (e) => e.preventDefault();
-  root.append(stage, top, bar, tray, dock, pane);
+  spane.setAttribute("aria-label", "Suggestions from Learn");
+  root.append(stage, top, bar, tray, dock, pane, spane);
+  let sugOpen = false, sugAll = false;
 
   const form = el("form", "ig-add"), input = el("input"), addBtn = el("button", "main", "Add");
   input.placeholder = "Drop an idea…";
@@ -381,7 +424,18 @@ function mount(root, store, api) {
   addBtn.type = "submit";
   form.append(input, addBtn);
   const addErr = el("span", "ig-err"), note = el("span");
-  top.append(form, addErr, note);
+  const sugBtn = btn("Suggestions", () => (sugOpen ? closeSug() : openSug()), "ig-sugbtn");
+  top.append(form, sugBtn, addErr, note);
+  /** A new idea on the board, as Add makes it: in view, just under the Add box, in the first free spot along the row. */
+  function addIdea(text) {
+    const id = uid("n");
+    store.set("pending", id, { text, at: Date.now() });
+    const sx = (60 - v.x) / v.z, sy = (110 - v.y) / v.z, all = [...S.cards.filter(on), ...loose()];
+    let x = sx, y = sy, k = 0;
+    while (k < 60 && all.some((q) => Math.abs(q.x - x) < W + 10 && Math.abs(q.y - y) < 120)) { k++; x = sx + (k % 5) * 245; y = sy + Math.floor(k / 5) * 150; }
+    store.place(id, { x: Math.round(x), y: Math.round(y), g: null, where: "canvas", into: null });
+    return id;
+  }
   form.onsubmit = async (e) => {
     e.preventDefault();
     const text = input.value.trim();
@@ -389,13 +443,7 @@ function mount(root, store, api) {
     addBtn.disabled = true;
     addErr.textContent = "";
     try {
-      const id = uid("n");
-      store.set("pending", id, { text, at: Date.now() });
-      // It lands in view, just under the Add box, in the first free spot along the row.
-      const sx = (60 - v.x) / v.z, sy = (110 - v.y) / v.z, all = [...S.cards.filter(on), ...loose()];
-      let x = sx, y = sy, k = 0;
-      while (k < 60 && all.some((q) => Math.abs(q.x - x) < W + 10 && Math.abs(q.y - y) < 120)) { k++; x = sx + (k % 5) * 245; y = sy + Math.floor(k / 5) * 150; }
-      store.place(id, { x: Math.round(x), y: Math.round(y), g: null, where: "canvas", into: null });
+      const id = addIdea(text);
       if (input.value.trim() === text) input.value = "";
       picks.clear(); picks.add(id);
       update();
@@ -523,8 +571,60 @@ function mount(root, store, api) {
       if (S.cards.some((c) => c.id === sel)) panel();
       else shut();
     }
+    drawSug();
     says();
   }
+  /** The Suggestions button (with how many wait for a choice) and, when open, the panel of Learn's cards. */
+  function drawSug() {
+    const sug = store.suggestions(), doc = store.doc(), n = undecided(doc, sug);
+    sugBtn.style.display = sug && sug.items.length ? "" : "none";
+    sugBtn.replaceChildren(document.createTextNode("Suggestions"));
+    if (n) sugBtn.append(el("span", "ig-badge", String(n)));
+    sugBtn.setAttribute("aria-pressed", String(sugOpen));
+    if (!sugOpen || !sug) { spane.classList.remove("open"); if (sugOpen && !sug) sugOpen = false; return; }
+    root.classList.add("ig-open");
+    const keep = spane.querySelector(".ig-body"), scroll = keep ? keep.scrollTop : 0;
+    spane.classList.add("open");
+    spane.replaceChildren();
+    const hd = el("header"), b = el("div", "ig-body"), x = btn("✕", closeSug);
+    x.setAttribute("aria-label", "Close");
+    hd.append(el("h2", "", `From Learn, read of ${sug.read || "unknown date"}`), x);
+    const decided = sug.items.filter((q) => decisionOf(doc, q.id));
+    if (!n) b.append(el("p", "ig-lab", "Nothing waiting. New suggestions come each Monday."));
+    for (const [lane, label] of LANES) {
+      const items = sug.items.filter((q) => q.lane === lane && (!decisionOf(doc, q.id) || sugAll));
+      if (!items.length) continue;
+      b.append(el("div", "ig-lab ig-lane", label));
+      for (const q of items) {
+        const card = el("div", "ig-scard"), d = decisionOf(doc, q.id);
+        card.append(el("b", "", q.title));
+        const tags = el("div");
+        if (q.type) tags.append(el("span", "ig-tag plain", q.type));
+        if (!q.verified) tags.append(el("span", "ig-tag warn", "unverified"));
+        if (d) tags.append(el("span", "ig-tag plain", d === "added" ? "on the board" : "dismissed"));
+        if (tags.childNodes.length) card.append(tags);
+        if (q.why) card.append(el("small", "", q.why));
+        const r = el("div", "ig-row");
+        if (d) r.append(btn("Undo", () => { store.set("settings", `learn:${q.id}`, { d: null }); update(); }));
+        else r.append(
+          btn("Add to board", () => {
+            const id = addIdea(learnText(q, sug.read));
+            store.set("settings", `learn:${q.id}`, { d: "added", idea: id });
+            picks.clear(); picks.add(id);
+            update();
+          }, "main"),
+          btn("Dismiss", () => { store.set("settings", `learn:${q.id}`, { d: "dismissed" }); update(); }),
+        );
+        card.append(r);
+        b.append(card);
+      }
+    }
+    if (decided.length) b.append(btn(sugAll ? "Hide decided" : `Show ${decided.length} decided`, () => { sugAll = !sugAll; update(); }));
+    spane.append(hd, b);
+    b.scrollTop = scroll;
+  }
+  function openSug() { if (sel) { sel = null; pane.classList.remove("open"); } sugOpen = true; update(); }
+  function closeSug() { sugOpen = false; spane.classList.remove("open"); update(); }
   const released = () => { dragging = false; if (later) update(); };
   function render() {
     const focus = world.contains(document.activeElement) && document.activeElement.dataset.id;
@@ -1134,7 +1234,7 @@ function mount(root, store, api) {
     place();
     saveView();
   }
-  function open(id) { sel = id; err = ""; picks.clear(); picks.add(id); update(); }
+  function open(id) { sel = id; err = ""; sugOpen = false; picks.clear(); picks.add(id); update(); }
   function shut() { sel = null; picks.clear(); pane.classList.remove("open"); update(); }
   function panel() {
     const c = S.cards.find((q) => q.id === sel);
