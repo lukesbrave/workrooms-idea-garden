@@ -47,7 +47,7 @@ const CSS = `
 .ig *{box-sizing:border-box}
 .ig-stage{position:absolute;inset:0;touch-action:none;cursor:grab;background-image:radial-gradient(color-mix(in srgb,currentColor 18%,transparent) 1px,transparent 1px);background-size:26px 26px}
 .ig-stage.pan{cursor:grabbing}.ig-world{position:absolute;left:0;top:0;transform-origin:0 0}
-.ig-card{position:absolute;width:${W}px;min-height:124px;display:flex;flex-direction:column;background:var(--k,#BDDDF0);color:#16314C;border:0;border-radius:18px;padding:16px 16px 13px;cursor:grab;user-select:none;touch-action:none;box-shadow:0 1px 2px rgb(22 49 76/.08);transition:box-shadow .15s}.ig-card:hover{box-shadow:0 8px 22px rgb(22 49 76/.16)}.ig-card.dark{color:#fff}
+.ig-card{position:absolute;width:${W}px;min-height:124px;display:flex;flex-direction:column;background:var(--k,#BDDDF0);color:#16314C;border:0;border-radius:18px;padding:16px 16px 13px;cursor:grab;user-select:none;touch-action:none;box-shadow:0 1px 2px rgb(22 49 76/.10),0 6px 16px -4px rgb(22 49 76/.22);transition:box-shadow .15s}.ig-card:hover{box-shadow:0 2px 4px rgb(22 49 76/.12),0 12px 26px -6px rgb(22 49 76/.28)}.ig-card.dark{color:#fff}
 .ig-card.drag{z-index:50;cursor:grabbing}.ig-card.over,.ig-bin.over{outline:3px solid #ffd84d}.ig-card.over::after{content:"Drop to group";position:absolute;left:50%;top:-12px;transform:translateX(-50%);background:#ffd84d;color:#222;font:600 11px/1 system-ui;padding:4px 8px;border-radius:999px;white-space:nowrap;pointer-events:none}.ig-card.sel{outline:2px solid currentColor}
 .ig-card b{display:block;line-height:1.3;font-size:15.5px;font-weight:500;letter-spacing:-.005em;flex:1}.ig-card .ig-cf{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;font-size:12px}.ig-card .ig-cf>span:first-child{opacity:.75}.ig-card .ig-go{width:28px;height:28px;flex:none;border-radius:50%;background:#16314C;color:#fff;display:grid;place-content:center;font-size:13px;opacity:1}.ig-card.dark .ig-go{background:#fff;color:#16314C}.ig-card .ig-tag{align-self:flex-start;background:#16314C;color:#fff}.ig-card .ig-tag.plain{background:rgb(22 49 76/.12);color:inherit}.ig-card.dark .ig-tag{background:#F4E55E;color:#16314C}.ig-card.dark .ig-tag.plain{background:rgb(255 255 255/.16);color:#fff}
 .ig-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
@@ -863,7 +863,8 @@ function mount(root, store, api) {
     const ch = chats();
     world.replaceChildren();
     measuring = false;
-    for (const c of S.cards.filter(on)) {
+    // The card moved last is drawn last, so it sits on top of any card it overlaps (its shadow shows the edge).
+    for (const c of S.cards.filter(on).sort((a, b) => (a.t || 0) - (b.t || 0))) {
       const e = el("div", "ig-card" + (sel === c.id ? " sel" : picks.has(c.id) ? " pick" : ""));
       e.tabIndex = 0;
       e.dataset.id = c.id;
