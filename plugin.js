@@ -3,7 +3,8 @@
 // Where cards sit, groups, Parked/Let go, combined ideas and started chats live in the Canvas of a second private channel,
 // which the board itself writes, so every device shows the same board. A copy is kept on the device. Only the view (pan
 // and zoom) is this device's own. Nothing here changes a Content OS card.
-// "Add" posts the idea in the Idea garden chat, where Simon files it word for word.
+// "Add" puts the idea straight on the board: it lives in the shared layout ("pending" entries, kept for older plugins),
+// so it shows at once on every device. No chat and no message.
 // "Explore this idea" starts a Solo chat with the agent named in the layout's settings (Simon until one is): the idea goes
 // in its Canvas, and a first message wakes the agent.
 // Text, post-its and stickers are the board's own; they are never ideas or Content OS cards.
@@ -12,7 +13,6 @@ export const inject = ["react", "pages", "relay", "navigation"];
 
 const BOARD = "15621d03-a4b1-4409-8ced-b8abc1e125d3";
 const LAYOUT = "73e784e1-45f9-4a52-ba64-0f1395914ca1";
-const GARDEN = "da1dbd2f-fc9c-4a88-9125-d73d805d3ff3";
 const POLL_MS = 20000;
 const AGENT = "3b6b757e0baac9dfd36139e318c060869a121444d4852fce55faa17bcb1940ec";
 const W = 210;
@@ -138,7 +138,14 @@ export const parseDoc = (text) => {
   if (!isObj(d) || (d.v !== 2 && d.v !== 3)) throw new Error("The saved board is in a form this version doesn't know. Update the plugin.");
   return merge(emptyDoc(), d);
 };
-const squash = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+/** Ideas added on the board itself, as cards: the title is the first line, the words are kept exactly. */
+export const ownIdeas = (doc) =>
+  Object.entries((doc && doc.pending) || {})
+    .filter(([, q]) => q && !q.done && typeof q.text === "string" && q.text.trim())
+    .map(([id, q]) => {
+      const first = q.text.trim().split("\n")[0];
+      return { id, title: first.length > 90 ? first.slice(0, 87) + "…" : first, words: q.text, kind: "unsorted", own: true };
+    });
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, x) => { try { localStorage.setItem(k, JSON.stringify(x)); } catch {} };
 
@@ -195,7 +202,6 @@ export function createStore(session, scope, changed) {
       loaded = true;
       if (!c) throw new Error("The board has no ideas in it yet.");
       if (c.id !== cardsRev) { cards = parseCards(c.content); cardsRev = c.id; }
-      for (const [id, p] of Object.entries(doc.pending)) if (!p.done && cards.some((q) => squash(q.words).includes(squash(p.text)) || squash(q.title) === squash(p.text))) self.set("pending", id, { ...p, done: true });
       write(key, doc);
       if (stable(doc) !== remote) schedule(3000);
       // A save can land even when Workrooms reported it as failed; once the shared copy matches, nothing is waiting.
@@ -279,7 +285,6 @@ export function apply(ctx) {
         scope: snap.scope || "",
         refresh: () => s.pull(),
         explore: (card, more, existing, created) => explore(live.current, card, more, existing, created, agentOf(s.doc())),
-        add: (text) => add(live.current, text),
         // Only a loaded list can say a chat is gone; until then assume it is there, so no second chat is made.
         exists: (id) => {
           const list = live.current.session.channels.list();
@@ -306,13 +311,6 @@ export function apply(ctx) {
       h("div", { ref: host, style: { position: "absolute", inset: 0 } }),
       !view.loaded && h("div", { className: "ig-note" }, h("p", null, view.error ? `Couldn't load your ideas. ${view.error}` : ready ? "Loading your ideas…" : "Connecting to Workrooms…"), view.error && h("button", { type: "button", onClick: () => { setView({ loaded: false, error: "" }); load(); } }, "Try again")),
     );
-  }
-
-  /** Posts a new idea in the garden chat, as written, and waits until the relay has it. */
-  async function add(snap, text) {
-    if (snap.status !== "ready") throw new Error("Workrooms isn't connected yet.");
-    const op = snap.session.messages.send(GARDEN, text, [AGENT]);
-    await snap.session.channelWrites.delivered(op);
   }
 
   function go(snap, id) {
@@ -391,9 +389,15 @@ function mount(root, store, api) {
     addBtn.disabled = true;
     addErr.textContent = "";
     try {
-      await api.add(text);
+      const id = uid("n");
+      store.set("pending", id, { text, at: Date.now() });
+      // It lands in view, just under the Add box, in the first free spot along the row.
+      const sx = (60 - v.x) / v.z, sy = (110 - v.y) / v.z, all = [...S.cards.filter(on), ...loose()];
+      let x = sx, y = sy, k = 0;
+      while (k < 60 && all.some((q) => Math.abs(q.x - x) < W + 10 && Math.abs(q.y - y) < 120)) { k++; x = sx + (k % 5) * 245; y = sy + Math.floor(k / 5) * 150; }
+      store.place(id, { x: Math.round(x), y: Math.round(y), g: null, where: "canvas", into: null });
       if (input.value.trim() === text) input.value = "";
-      store.set("pending", uid("n"), { text });
+      picks.clear(); picks.add(id);
       update();
     } catch (x) {
       addErr.textContent = `Couldn't add it, and your text is still here. ${(x && x.message) || x}`;
@@ -451,7 +455,7 @@ function mount(root, store, api) {
 
   /** Cards from the store: a place for each (new ones get a free spot), and which are combined into another. */
   function build() {
-    const doc = store.doc(), seeds = store.cards();
+    const doc = store.doc(), seeds = [...store.cards(), ...ownIdeas(doc)];
     const placed = seeds.map((s) => doc.pos[s.id]).filter(Boolean), fresh = !placed.length;
     S.notes = Object.entries(doc.notes)
       .filter(([, q]) => !q.gone && ["text", "sticky", "sticker"].includes(q.kind) && Number.isFinite(q.x) && Number.isFinite(q.y))
@@ -573,19 +577,6 @@ function mount(root, store, api) {
     const was = {};
     tray.querySelectorAll("details").forEach((d) => (was[d.dataset.w] = d.open));
     tray.replaceChildren();
-    const pend = Object.entries(store.doc().pending).filter(([, q]) => !q.done && q.text);
-    if (pend.length) {
-      const d = el("details", "ig-bin plain");
-      d.dataset.w = "pend";
-      d.open = was.pend ?? true;
-      d.append(el("summary", "", `Being filed (${pend.length})`));
-      for (const [id, q] of pend) {
-        const r = el("div", "", q.text.length > 60 ? q.text.slice(0, 57) + "…" : q.text);
-        r.append(btn("Hide", () => { store.set("pending", id, { text: q.text, done: true }); update(); }));
-        d.append(r);
-      }
-      tray.append(d);
-    }
     for (const [w, l] of [["park", "Parked"], ["gone", "Let go"]]) {
       const cs = S.cards.filter((c) => c.where === w && !c.root), d = el("details", "ig-bin");
       d.dataset.w = w;
@@ -1153,7 +1144,7 @@ function mount(root, store, api) {
     const hd = el("header"), b = el("div", "ig-body"), f = el("div", "ig-foot"), x = btn("✕", shut);
     x.setAttribute("aria-label", "Close");
     hd.append(el("h2", "", c.title), x);
-    b.append(el("div", "ig-lab", "On the card, as filed"), el("div", "ig-words", c.words || "Only the title so far."));
+    b.append(el("div", "ig-lab", c.own ? "Your words, added on the board" : "On the card, as filed"), el("div", "ig-words", c.words || "Only the title so far."));
     const more = parts(c);
     for (const q of more) {
       const r = el("div", "ig-row");
