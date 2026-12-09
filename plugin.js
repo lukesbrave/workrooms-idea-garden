@@ -325,6 +325,7 @@ export const STATIONS = [
 export const DOT = {
   idea: ["#0E7A45", "Idea"], long: ["#3D8BFF", "Long video"], clip: ["#F2B705", "Clip or post"],
   thumb: ["#EB86C7", "Thumbnails"], lesson: ["#FF8A00", "Learn suggestion"],
+  edit: ["#A78BFA", "Edit in Cutline"], reel: ["#FF5C8A", "Reel or post"],
 };
 // Content OS card status -> station (see content-workshop/AGENTS.md, Stations).
 const AT = {
@@ -357,6 +358,20 @@ export function workshopItems(data, doc, sug, now = Date.now()) {
     out.push({ id: p.id, title: p.title, station: st, type: kid ? (p.type === "thumbnail" ? "thumb" : "clip") : "long", needs: NEEDS.has(p.status), since: p.since || "", open: link ? { link } : null, status: p.status });
   }
   if (sug) for (const x of sug.items) if (!decisionOf(doc, x.id)) out.push({ id: "learn:" + x.id, title: x.title, station: 7, type: "lesson", needs: true, since: sug.read || "", open: { garden: true } });
+  // What's really out and really being cut (tools/live-feed.py): YouTube, Social studio, Cutline. Truer than the cards,
+  // so a published card is dropped when the live list has published videos.
+  const feed = data && data.live;
+  if (feed) {
+    const yt = Array.isArray(feed.youtube) ? feed.youtube : [];
+    if (yt.length) for (let i = out.length - 1; i >= 0; i--) if (out[i].status === "published") out.splice(i, 1);
+    for (const v of yt) out.push({ id: v.id, title: v.title, station: 7, type: "long", needs: false, since: v.at, open: { link: v.url }, status: "published", thumb: v.thumb, wide: true, brand: "bravebrand" });
+    for (const p of Array.isArray(feed.social) ? feed.social : [])
+      out.push({ id: p.id, title: p.title, station: 6, type: "reel", needs: false, since: p.at, open: p.links && p.links[0] ? { link: p.links[0].url } : null,
+        status: p.status === "scheduled" ? "scheduled" : "posted", thumb: p.thumb || null, brand: p.brand, platforms: p.platforms || [], when: p.at });
+    for (const e of Array.isArray(feed.edits) ? feed.edits : [])
+      out.push({ id: e.id, title: e.title, station: e.clip ? 4 : 3, type: e.clip ? "clip" : "edit", needs: false, since: e.at, open: { link: e.url },
+        status: e.rendered ? "exported" : "editing", thumb: e.thumb || null, brand: e.brand, who: e.who, project: e.project || "" });
+  }
   return out;
 }
 
@@ -393,7 +408,7 @@ const WB_CSS = `
 .wb-bar{height:3px;margin:0 12px 8px;border-radius:3px;background:var(--c)}
 .wb-list{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 10px;display:flex;flex-direction:column;gap:8px}
 .wb-empty{color:var(--text-subtle);font-size:12.5px;padding:6px 6px}
-.wb-card{flex:none;position:relative;text-align:left;font:inherit;color:inherit;width:100%;border:1px solid color-mix(in srgb,currentColor 9%,transparent);background:var(--surface-panel);border-radius:10px;padding:10px 11px 9px 13px;cursor:pointer;display:grid;gap:8px;overflow:hidden;transition:border-color .12s,transform .12s}
+.wb-card{flex:none;text-decoration:none;position:relative;text-align:left;font:inherit;color:inherit;width:100%;border:1px solid color-mix(in srgb,currentColor 9%,transparent);background:var(--surface-panel);border-radius:10px;padding:10px 11px 9px 13px;cursor:pointer;display:grid;gap:8px;overflow:hidden;transition:border-color .12s,transform .12s}
 .wb-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--k)}
 .wb-card:hover,.wb-card:focus-visible{border-color:color-mix(in srgb,var(--k) 70%,transparent);outline:none;transform:translateY(-1px)}
 .wb-card.needs{box-shadow:0 0 0 1.5px #BDDDF0 inset}
@@ -403,33 +418,54 @@ const WB_CSS = `
 .wb-chip{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 7px;background:color-mix(in srgb,var(--k) 18%,transparent);color:color-mix(in srgb,var(--k) 55%,var(--text-standard))}
 .wb-chip i{width:6px;height:6px;border-radius:50%;background:var(--k)}
 .wb-chip.you{background:#BDDDF0;color:#16314C}
+.wb-img{display:block;width:calc(100% + 24px);margin:-10px -11px 0 -13px;aspect-ratio:16/9;object-fit:cover;background:color-mix(in srgb,currentColor 8%,transparent)}
+.wb-row{display:flex;gap:10px;align-items:flex-start}.wb-row .wb-t{flex:1}
+.wb-mini{flex:none;width:64px;aspect-ratio:16/9;border-radius:5px;object-fit:cover;background:color-mix(in srgb,var(--k) 22%,transparent)}
+.wb-mini.tall{width:36px;aspect-ratio:9/16}
+.wb-card.has-img .wb-t{padding-right:0}.wb-card.has-img .wb-av{top:auto;bottom:9px}
+.wb-chip.brand{background:color-mix(in srgb,#C9A227 22%,transparent);color:color-mix(in srgb,#C9A227 70%,var(--text-standard))}
+.wb-seg{display:flex;gap:2px;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:8px;padding:2px}
+.wb-seg button{font:inherit;font-size:12px;border:0;background:transparent;color:var(--text-subtle);padding:4px 10px;border-radius:6px;cursor:pointer}
+.wb-seg button.on{background:var(--surface-panel);color:var(--text-standard)}
 .wb-note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:24px;color:var(--text-subtle)}
 `;
 const STATUS_WORDS = {
   idea: "Idea, not scripted yet", waiting_for_luke: "Waiting on you", ready_to_shoot: "Ready to shoot", in_progress: "Being shot or made",
   ready_to_edit: "Ready to edit", for_review: "Cut ready for your review", revision: "Being revised", ready_to_post: "Ready to post",
-  angles: "Titles and angles", scheduled: "Scheduled", published: "Published",
+  angles: "Titles and angles", scheduled: "Scheduled", published: "Published", posted: "Posted",
+  editing: "In Cutline", exported: "Exported",
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ago = (s) => { const t = Date.parse(s || ""); if (isNaN(t)) return ""; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "today" : d === 1 ? "1 day" : `${d} days`; };
 
 /** Draws the board in `root`: one column per station, one card per piece. `open(item)` runs on click. */
 export function mountBoard(root, open) {
-  root.innerHTML = `<div class="wb-top"><b>The workshop</b><span class="sub"></span><span class="sp"></span><div class="wb-key"></div></div><div class="wb-cols"></div>`;
+  root.innerHTML = `<div class="wb-top"><b>The workshop</b><span class="sub"></span><span class="sp"></span><div class="wb-key"></div><div class="wb-seg" role="group" aria-label="Whose work"><button type="button" data-b="all">All</button><button type="button" data-b="bravebrand">BraveBrand</button><button type="button" data-b="paul-counsel">Paul Counsel</button></div></div><div class="wb-cols"></div>`;
   const cols = root.querySelector(".wb-cols"), sub = root.querySelector(".sub");
   let items = [];
+  const BKEY = "bravebrand.workshop.brand";
+  let brand = (() => { try { return localStorage.getItem(BKEY) || "all"; } catch { return "all"; } })();
+  const seg = root.querySelector(".wb-seg");
+  const paintSeg = () => seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.b === brand));
+  seg.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; brand = b.dataset.b; try { localStorage.setItem(BKEY, brand); } catch {} paintSeg(); draw(); };
+  paintSeg();
+  const WHO = { Otto: ["Otto", "O", "#F2B705"], Claude: ["Claude", "C", "#D97757"], Luke: ["Luke", "L", "#BDDDF0"] };
+  const day = (s) => { const t = new Date(s); return isNaN(t) ? "" : t.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }); };
+  const PL = { instagram: "IG", facebook: "FB", youtube: "YT" };
   const svgOf = (icon) => `<svg viewBox="-12 -12 24 24" aria-hidden="true">${ST_ICON[icon]}</svg>`;
   function words(it) {
     if (it.type === "idea") return it.open && it.open.chat ? "In its chat" : "In the garden";
     if (it.type === "lesson") return "Suggestion";
     if ((it.type === "clip" || it.type === "thumb") && it.status === "idea") return "Planned";
+    if (it.type === "reel") return `${it.status === "scheduled" ? "Scheduled" : "Posted"} ${day(it.when)}${it.platforms && it.platforms.length ? " · " + it.platforms.map((x) => PL[x] || x).join(" ") : ""}`;
     return STATUS_WORDS[it.status] || it.status || "";
   }
   function draw() {
     const keep = [...cols.querySelectorAll(".wb-list")].map((l) => l.scrollTop), keepX = cols.scrollLeft;
     cols.replaceChildren();
     STATIONS.forEach(([icon, name], i) => {
-      const here = items.filter((z) => z.station === i).sort((a, b) => (b.needs - a.needs) || String(a.since).localeCompare(String(b.since)));
+      const shown = brand === "all" ? items : items.filter((z) => (z.brand || "bravebrand") === brand);
+      const here = shown.filter((z) => z.station === i).sort((a, b) => (b.needs - a.needs) || String(b.since).localeCompare(String(a.since)));
       const needs = here.filter((z) => z.needs).length;
       const col = document.createElement("section");
       col.className = "wb-col";
@@ -438,14 +474,21 @@ export function mountBoard(root, open) {
       const list = col.querySelector(".wb-list");
       if (!here.length) list.innerHTML = `<div class="wb-empty">Nothing here</div>`;
       for (const it of here) {
-        const who = ST_WHO[i], since = ago(it.since);
+        const who = (it.who && WHO[it.who]) || ST_WHO[i], since = it.type === "reel" ? "" : ago(it.since);
         const b = document.createElement(it.open && it.open.link ? "a" : "button");
         if (it.open && it.open.link) { b.href = it.open.link; b.target = "_blank"; b.rel = "noreferrer"; } else b.type = "button";
         b.className = "wb-card" + (it.needs ? " needs" : "");
         b.style.setProperty("--k", DOT[it.type][0]);
         b.style.setProperty("--a", who[2]);
         b.title = `${it.title}\n${DOT[it.type][1]} · ${name} · ${words(it)}${since ? ` · ${since}` : ""}${it.open ? "" : " · no link on the card yet"}`;
-        b.innerHTML = `<div class="wb-t">${esc(it.title || "Untitled")}</div><span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span><div class="wb-f">${it.needs ? `<span class="wb-chip you">Needs you</span>` : ""}<span class="wb-chip"><i></i>${esc(DOT[it.type][1])}</span><span>${esc(words(it))}</span>${since ? `<span>· ${esc(since)}</span>` : ""}</div>`;
+        const img = it.thumb && /^(https:|data:image\/)/.test(it.thumb) ? it.thumb : "";
+        const tall = it.type === "reel" || it.type === "clip" ? " tall" : "";
+        const title = `<div class="wb-t">${esc(it.title || "Untitled")}</div>`;
+        const top = img && it.wide ? `<img class="wb-img" src="${esc(img)}" alt="" loading="lazy">${title}`
+          : (it.type === "reel" || it.type === "edit" || (it.type === "clip" && it.who)) ? `<div class="wb-row">${img ? `<img class="wb-mini${tall}" src="${esc(img)}" alt="" loading="lazy">` : `<span class="wb-mini${tall}"></span>`}${title}</div>`
+          : title;
+        if (img && it.wide) b.classList.add("has-img");
+        b.innerHTML = `${top}<span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span><div class="wb-f">${it.needs ? `<span class="wb-chip you">Needs you</span>` : ""}${it.brand === "paul-counsel" ? `<span class="wb-chip brand">Paul</span>` : ""}<span class="wb-chip"><i></i>${esc(DOT[it.type][1])}</span><span>${esc(words(it))}</span>${since ? `<span>· ${esc(since)}</span>` : ""}${it.project ? `<span>· ${esc(it.project)}</span>` : ""}</div>`;
         if (!(it.open && it.open.link)) b.onclick = () => { if (it.open) open(it); };
         list.append(b);
       }
@@ -453,10 +496,13 @@ export function mountBoard(root, open) {
     });
     [...cols.querySelectorAll(".wb-list")].forEach((l, k) => { l.scrollTop = keep[k] || 0; });
     cols.scrollLeft = keepX;
+    const all = items;
+    items = brand === "all" ? all : all.filter((z) => (z.brand || "bravebrand") === brand);
     const needs = items.filter((z) => z.needs).length;
     sub.textContent = `${items.length} piece${items.length === 1 ? "" : "s"} in the loop${needs ? ` · ${needs} need${needs === 1 ? "s" : ""} you` : ""}`;
     const used = new Set(items.map((z) => z.type));
     root.querySelector(".wb-key").innerHTML = Object.entries(DOT).filter(([k]) => used.has(k)).map(([, [c, n]]) => `<span><i style="background:${c}"></i>${n}</span>`).join("");
+    items = all;
   }
   return {
     update(next) { const sig = JSON.stringify(next); if (sig === this.sig) return; this.sig = sig; items = next; draw(); },
