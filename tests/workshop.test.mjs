@@ -51,3 +51,10 @@ test("empty or missing data never throws", () => {
   assert.deepEqual(workshopItems({}, emptyDoc(), null, now), []);
   assert.deepEqual(workshopItems({ cards: [] }, null, null, now), []);
 });
+
+import { watchersOf } from "../plugin.js";
+test("explore watchers: valid pubkeys only, never the agent itself", () => {
+  const a = "a".repeat(64), b = "b".repeat(64);
+  assert.deepEqual(watchersOf({ settings: { explore: { watchers: [b, a, "x", null] } } }, a), [b]);
+  assert.deepEqual(watchersOf({}, a), []);
+});
