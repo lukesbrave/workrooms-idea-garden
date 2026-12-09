@@ -121,6 +121,11 @@ export const agentOf = (doc) => {
   const a = ((doc.settings || {}).explore || {}).agent;
   return /^[0-9a-f]{64}$/.test(a || "") ? a : AGENT;
 };
+/** Agents that also join every new Explore chat to follow it (e.g. the Traffic manager): layout settings.explore.watchers. */
+export const watchersOf = (doc, agent) => {
+  const w = ((doc.settings || {}).explore || {}).watchers;
+  return (Array.isArray(w) ? w : []).filter((x) => /^[0-9a-f]{64}$/.test(x || "") && x !== agent).slice(0, 4);
+};
 
 export function parseCards(text) {
   const raw = JSON.parse(String(text).replace(/^\s*```(?:json)?\s*/, "").replace(/\s*```\s*$/, ""));
@@ -508,7 +513,7 @@ export function apply(ctx) {
       const api = {
         scope: snap.scope || "",
         refresh: () => s.pull(),
-        explore: (card, more, existing, created) => explore(live.current, card, more, existing, created, agentOf(s.doc())),
+        explore: (card, more, existing, created) => explore(live.current, card, more, existing, created, agentOf(s.doc()), watchersOf(s.doc(), agentOf(s.doc()))),
         // Only a loaded list can say a chat is gone; until then assume it is there, so no second chat is made.
         exists: (id) => {
           const list = live.current.session.channels.list();
@@ -542,7 +547,7 @@ export function apply(ctx) {
   }
 
   /** Opens the idea's chat, or starts it: create with the agent as a member, Canvas, first message, then open. */
-  async function explore(snap, card, more, existing, created, agent) {
+  async function explore(snap, card, more, existing, created, agent, watchers) {
     if (snap.status !== "ready") throw new Error("Workrooms isn't connected yet.");
     if (existing) {
       await go(snap, existing);
@@ -551,7 +556,7 @@ export function apply(ctx) {
     const id = crypto.randomUUID();
     const s = snap.session;
     const canvas = canvasFor(card, more);
-    const { ready } = s.channelWrites.start(id, `💡 ${card.title}`.slice(0, 110), [agent], undefined, true, { canvas, apply: () => s.canvas.save(id, canvas, undefined) });
+    const { ready } = s.channelWrites.start(id, `💡 ${card.title}`.slice(0, 110), [agent, ...(watchers || [])], undefined, true, { canvas, apply: () => s.canvas.save(id, canvas, undefined) });
     await ready;
     created(id);
     // Send only once the chat really exists, so a failure never leaves a stray message.
