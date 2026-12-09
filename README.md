@@ -18,21 +18,9 @@ Luke's video ideas on a free canvas inside Digital Home Workrooms (Buzz). Asks f
   suggested), in Geist, the Digital Home's font. Workrooms only allows its own font files, so Geist is loaded from bytes
   embedded in plugin.js (SIL OFL). "Sort by type" in Tidy gives one row per kind.
 
-## Workshop page
+## Workshop page (station board)
 
-A second sidebar page, "Workshop": the eight stations of the content workshop on a ring, every piece of content a dot
-around the station it's at. Read only: it reads the board data, layout and suggestions Canvases and never writes.
-- Ideas on the board sit at Idea garden; an idea with its own Explore chat sits at Script desk.
-- Content OS cards (the board data's `pipeline` list, written by the sync plugin or `board-data.py`) go by status:
-  idea/waiting_for_luke → Script desk, ready_to_shoot/in_progress → Shoot, ready_to_edit/for_review/revision → Edit,
-  child cards → Clips, ready_to_post/angles → Package, scheduled → Publish, published (45 days) → Learn.
-- Learn's suggestions not yet added or dismissed sit at Learn.
-- A station turns baby blue when something there needs Luke (waiting_for_luke, for_review, Learn suggestions).
-- Hover a dot for its title; click it for a card with Open (its chat, the Idea garden, or the card's link).
-
-Tests: `node --test tests/*.mjs` (pure helpers; reads the live suggestions file on Brave-HQ).
-
-Install or update: Workrooms -> Settings -> Plugins -> Manage plugins.
-
-
-Scripts open in the separate Script viewer plugin (lukesbrave/workrooms-script-viewer).
+One column per station (Idea garden → Learn), each in its own colour, one card per piece: title, kind (idea, long video,
+clip or post, thumbnails, Learn suggestion), who has it (avatar), status and how long it has been there. Cards waiting on
+Luke have a baby-blue outline and the column shows a count. Click opens the idea's chat, the garden or the card's link.
+Reads the board's three Canvases every 30 s and never writes. Replaced the orbit on 2026-12-09 (Luke).

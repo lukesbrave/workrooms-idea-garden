@@ -316,7 +316,7 @@ export function createStore(session, scope, changed) {
   return self;
 }
 
-/* ---------- The workshop: every piece of content as a dot around the station it's at. ---------- */
+/* ---------- The workshop: every piece of content as a card in the column of the station it's at. ---------- */
 
 export const STATIONS = [
   ["idea", "Idea garden"], ["script", "Script desk"], ["shoot", "Shoot"], ["edit", "Edit"],
@@ -360,7 +360,7 @@ export function workshopItems(data, doc, sug, now = Date.now()) {
   return out;
 }
 
-const ORBIT_ICON = {
+const ST_ICON = {
   idea: '<path d="M-4 7h8M-3 10h6M0-10a7 7 0 0 0-4 12.7V5h8V2.7A7 7 0 0 0 0-10z"/>',
   script: '<path d="M5-9l4 4-11 11h-4v-4z"/><path d="M2-6l4 4"/>',
   shoot: '<rect x="-10" y="-6" width="14" height="12" rx="2"/><path d="M4-2l6-4v12l-6-4z"/>',
@@ -370,24 +370,40 @@ const ORBIT_ICON = {
   publish: '<path d="M10-10L-10-2l7 3 3 7z"/><path d="M10-10L-3 1"/>',
   learn: '<path d="M-10 9h20M-7 9V2M-2 9V-3M3 9V-7M8 9V-1"/>',
 };
-const ORBIT_CSS = `
-.wo{position:relative;width:100%;height:100%;min-height:70vh;overflow:hidden;color:var(--text-standard);background:var(--surface-base);font-family:"BB Geist","Inter Variable",system-ui,sans-serif;font-size:14px}
-.wo *{box-sizing:border-box}
-.wo-head{position:absolute;top:22px;left:26px;z-index:2}.wo-head b{display:block;font-size:12px;letter-spacing:.16em;text-transform:uppercase;font-weight:600}.wo-head span{display:block;font-size:13px;color:var(--text-subtle);margin-top:5px}
-.wo-key{position:absolute;left:26px;bottom:20px;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--text-subtle);z-index:2;max-width:calc(100% - 52px)}.wo-key span{display:flex;align-items:center;gap:7px}.wo-key i{width:9px;height:9px;border-radius:50%}
-.wo svg{position:absolute;inset:0;width:100%;height:100%;display:block}
-.wo-ring{fill:none;stroke:color-mix(in srgb,currentColor 16%,transparent);stroke-width:1.2}
-.wo-node{cursor:pointer;outline:none}.wo-node .bg{fill:color-mix(in srgb,currentColor 7%,var(--surface-base));stroke:color-mix(in srgb,currentColor 14%,transparent);transition:fill .15s,stroke .15s}
-.wo-node .ic{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.wo-node:hover .bg,.wo-node:focus-visible .bg,.wo-node.needs .bg{fill:#BDDDF0;stroke:#BDDDF0}.wo-node:hover .ic,.wo-node:focus-visible .ic,.wo-node.needs .ic{stroke:#16314C}.wo-node.needs:hover .bg{stroke:#16314C}
-.wo-dot{cursor:pointer;transition:transform .12s;transform-box:fill-box;transform-origin:center}.wo-dot:hover,.wo-dot.on{transform:scale(1.6);fill-opacity:1}
-.wo-tip{position:absolute;pointer-events:none;background:var(--surface-inverse);color:var(--text-inverse);border-radius:8px;padding:7px 11px;font-size:13px;max-width:320px;opacity:0;transform:translate(-50%,calc(-100% - 10px));transition:opacity .1s;z-index:5;line-height:1.35}
-.wo-tip small{display:block;opacity:.75;font-size:11.5px}
-.wo-pop{position:absolute;width:270px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:14px;padding:14px 16px;box-shadow:0 12px 32px rgb(0 0 0/.18);font-size:14px;line-height:1.35;z-index:6}
-.wo-pop .st{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-subtle);font-weight:600;margin-bottom:6px}
-.wo-pop .nx{color:var(--text-subtle);font-size:12.5px;margin:6px 0 12px}
-.wo-pop .wo-btn{display:inline-block;text-decoration:none;font:inherit;font-size:13px;cursor:pointer;border:0;background:var(--surface-inverse);color:var(--text-inverse);padding:7px 13px;border-radius:99px}
-.wo-note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:24px;color:var(--text-subtle)}
+// One colour per station (column header and its count), so the line reads left to right at a glance.
+export const ST_COL = ["#34C77B", "#8B7CFF", "#FF6B6B", "#F2B705", "#FF8A00", "#EB86C7", "#3D8BFF", "#2EC4B6"];
+// Who has a piece at each station: [name, initials, colour]. Ideas still in the garden are Luke's.
+export const ST_WHO = [["Luke", "L", "#BDDDF0"], ["Script desk", "SD", "#8B7CFF"], ["Luke", "L", "#BDDDF0"], ["Otto", "O", "#F2B705"],
+  ["Otto", "O", "#F2B705"], ["Package desk", "PD", "#EB86C7"], ["Luke", "L", "#BDDDF0"], ["Learn", "Le", "#2EC4B6"]];
+const WB_CSS = `
+.wb{position:relative;width:100%;height:100%;min-height:70vh;display:flex;flex-direction:column;color:var(--text-standard);background:var(--surface-base);font-family:"BB Geist","Inter Variable",system-ui,sans-serif;font-size:13.5px}
+.wb *{box-sizing:border-box}
+.wb-top{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid color-mix(in srgb,currentColor 10%,transparent)}
+.wb-top b{font-size:12px;letter-spacing:.16em;text-transform:uppercase;font-weight:600}
+.wb-top .sub{color:var(--text-subtle);font-size:12.5px}
+.wb-top .sp{flex:1}
+.wb-key{display:flex;gap:14px;flex-wrap:wrap;color:var(--text-subtle);font-size:12px}.wb-key span{display:flex;align-items:center;gap:6px}.wb-key i{width:8px;height:8px;border-radius:2px}
+.wb-cols{flex:1;min-height:0;display:flex;gap:10px;padding:14px 16px 16px;overflow-x:auto;overflow-y:hidden}
+.wb-col{flex:0 0 268px;display:flex;flex-direction:column;min-height:0;border-radius:12px;background:color-mix(in srgb,currentColor 3.5%,var(--surface-base))}
+.wb-ch{display:flex;align-items:center;gap:8px;padding:11px 12px 9px;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:600}
+.wb-ch svg{width:18px;height:18px;flex:none}.wb-ch svg *{fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wb-ch .n{color:var(--text-subtle);font-weight:500;letter-spacing:0}
+.wb-ch .need{margin-left:auto;background:#BDDDF0;color:#16314C;border-radius:99px;padding:1px 8px;font-size:11px;letter-spacing:0;text-transform:none}
+.wb-ch::after{content:"";position:absolute}
+.wb-bar{height:3px;margin:0 12px 8px;border-radius:3px;background:var(--c)}
+.wb-list{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 10px;display:flex;flex-direction:column;gap:8px}
+.wb-empty{color:var(--text-subtle);font-size:12.5px;padding:6px 6px}
+.wb-card{flex:none;position:relative;text-align:left;font:inherit;color:inherit;width:100%;border:1px solid color-mix(in srgb,currentColor 9%,transparent);background:var(--surface-panel);border-radius:10px;padding:10px 11px 9px 13px;cursor:pointer;display:grid;gap:8px;overflow:hidden;transition:border-color .12s,transform .12s}
+.wb-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--k)}
+.wb-card:hover,.wb-card:focus-visible{border-color:color-mix(in srgb,var(--k) 70%,transparent);outline:none;transform:translateY(-1px)}
+.wb-card.needs{box-shadow:0 0 0 1.5px #BDDDF0 inset}
+.wb-t{font-size:13.5px;line-height:1.35;font-weight:500;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-right:26px}
+.wb-av{position:absolute;top:9px;right:9px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:9.5px;font-weight:700;color:#16314C;background:var(--a)}
+.wb-f{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--text-subtle)}
+.wb-chip{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 7px;background:color-mix(in srgb,var(--k) 18%,transparent);color:color-mix(in srgb,var(--k) 55%,var(--text-standard))}
+.wb-chip i{width:6px;height:6px;border-radius:50%;background:var(--k)}
+.wb-chip.you{background:#BDDDF0;color:#16314C}
+.wb-note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:24px;color:var(--text-subtle)}
 `;
 const STATUS_WORDS = {
   idea: "Idea, not scripted yet", waiting_for_luke: "Waiting on you", ready_to_shoot: "Ready to shoot", in_progress: "Being shot or made",
@@ -397,80 +413,57 @@ const STATUS_WORDS = {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ago = (s) => { const t = Date.parse(s || ""); if (isNaN(t)) return ""; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "today" : d === 1 ? "1 day" : `${d} days`; };
 
-/** Draws the orbit in `root`. `update(items)` redraws; `open(item)` is called on Open. */
-export function mountOrbit(root, open) {
-  root.innerHTML = `<div class="wo-head"><b>The workshop</b><span></span></div><svg viewBox="-470 -400 940 800" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Content workshop stations"></svg><div class="wo-tip"></div><div class="wo-key"></div>`;
-  const svg = root.querySelector("svg"), tip = root.querySelector(".wo-tip"), sub = root.querySelector(".wo-head span");
-  let pop = null, items = [];
-  const R = 270, ang = (i) => ((-90 + 22.5 + i * 45) * Math.PI) / 180;
-  const screen = (x, y) => { const m = svg.getScreenCTM(), b = root.getBoundingClientRect(); if (!m) return [0, 0]; const p = new DOMPoint(x, y).matrixTransform(m); return [p.x - b.left, p.y - b.top]; };
-  const showTip = (x, y, html) => { const [sx, sy] = screen(x, y); tip.innerHTML = html; tip.style.left = sx + "px"; tip.style.top = sy + "px"; tip.style.opacity = 1; };
-  const hideTip = () => { tip.style.opacity = 0; };
-  const closePop = () => { if (pop) { pop.remove(); pop = null; } svg.querySelectorAll(".wo-dot.on").forEach((d) => d.classList.remove("on")); };
-  function showPop(it, x, y, dot) {
-    closePop();
-    hideTip();
-    dot.classList.add("on");
-    const [sx, sy] = screen(x, y), b = root.getBoundingClientRect();
-    pop = document.createElement("div");
-    pop.className = "wo-pop";
-    const words = it.type === "idea" ? (it.open && it.open.chat ? "Being explored in its own chat" : "In the Idea garden") : it.type === "lesson" ? "Learn suggestion waiting on you" : STATUS_WORDS[it.status] || it.status || "";
-    const since = ago(it.since);
-    const label = !it.open ? "" : it.open.chat ? "Open chat" : it.open.garden ? "Open in the Idea garden" : "Open link";
-    pop.innerHTML = `<div class="st">${esc(STATIONS[it.station][1])}</div><div>${esc(it.title)}</div><div class="nx">${esc(words)}${since ? ` · ${since}` : ""}${it.open ? "" : " · no link on the card yet"}</div>${!label ? "" : it.open.link ? `<a class="wo-btn" href="${esc(it.open.link)}" target="_blank" rel="noreferrer">${label} →</a>` : `<button type="button" class="wo-btn">${label} →</button>`}`;
-    pop.style.left = Math.min(sx + 14, b.width - 284) + "px";
-    pop.style.top = Math.min(sy + 14, b.height - 150) + "px";
-    pop.onpointerdown = (e) => e.stopPropagation();
-    const btn = pop.querySelector("button");
-    if (btn) btn.onclick = () => { closePop(); open(it); };
-    root.append(pop);
+/** Draws the board in `root`: one column per station, one card per piece. `open(item)` runs on click. */
+export function mountBoard(root, open) {
+  root.innerHTML = `<div class="wb-top"><b>The workshop</b><span class="sub"></span><span class="sp"></span><div class="wb-key"></div></div><div class="wb-cols"></div>`;
+  const cols = root.querySelector(".wb-cols"), sub = root.querySelector(".sub");
+  let items = [];
+  const svgOf = (icon) => `<svg viewBox="-12 -12 24 24" aria-hidden="true">${ST_ICON[icon]}</svg>`;
+  function words(it) {
+    if (it.type === "idea") return it.open && it.open.chat ? "In its chat" : "In the garden";
+    if (it.type === "lesson") return "Suggestion";
+    if ((it.type === "clip" || it.type === "thumb") && it.status === "idea") return "Planned";
+    return STATUS_WORDS[it.status] || it.status || "";
   }
-  const onDown = (e) => { if (pop && !pop.contains(e.target)) closePop(); };
-  const onKey = (e) => { if (e.key === "Escape") closePop(); };
-  root.addEventListener("pointerdown", onDown);
-  window.addEventListener("keydown", onKey);
-
   function draw() {
-    closePop();
-    const NS = "http://www.w3.org/2000/svg";
-    const el = (n, a, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); (p || svg).appendChild(e); return e; };
-    svg.replaceChildren();
-    el("defs", {}).innerHTML = '<radialGradient id="wo-halo"><stop offset="0" stop-color="#BDDDF0" stop-opacity=".14"/><stop offset="1" stop-color="#BDDDF0" stop-opacity="0"/></radialGradient>';
-    el("circle", { r: R, class: "wo-ring" });
+    const keep = [...cols.querySelectorAll(".wb-list")].map((l) => l.scrollTop), keepX = cols.scrollLeft;
+    cols.replaceChildren();
     STATIONS.forEach(([icon, name], i) => {
-      const a = ang(i), x = Math.cos(a) * R, y = Math.sin(a) * R, here = items.filter((z) => z.station === i);
-      el("circle", { cx: x, cy: y, r: 100, fill: "url(#wo-halo)" });
-      // Dots sit on rings around the node, spread evenly; each ring out is fainter.
-      const GAP = 17, R0 = 50, slots = [];
-      for (let ring = 0; slots.length < here.length; ring++) {
-        const rr = R0 + ring * GAP, cap = Math.floor((2 * Math.PI * rr) / 22), n = Math.min(cap, here.length - slots.length);
-        for (let k = 0; k < n; k++) slots.push({ rr, ring, t: a + ring * 0.35 + (k * 2 * Math.PI) / n });
-      }
-      here.forEach((it, j) => {
-        const { rr, ring, t } = slots[j], dx = x + Math.cos(t) * rr, dy = y + Math.sin(t) * rr;
-        const dot = el("circle", { cx: dx, cy: dy, r: 6, fill: DOT[it.type][0], "fill-opacity": [1, 0.5, 0.25, 0.12][Math.min(3, ring)], class: "wo-dot" });
-        dot.onmouseenter = () => showTip(dx, dy - 6, `${esc(it.title)}<small>${DOT[it.type][1]} · ${esc(name)}${it.needs ? " · needs you" : ""}</small>`);
-        dot.onmouseleave = hideTip;
-        dot.onclick = (e) => { e.stopPropagation(); showPop(it, dx, dy, dot); };
-      });
+      const here = items.filter((z) => z.station === i).sort((a, b) => (b.needs - a.needs) || String(a.since).localeCompare(String(b.since)));
       const needs = here.filter((z) => z.needs).length;
-      const g = el("g", { class: "wo-node" + (needs ? " needs" : ""), transform: `translate(${x} ${y})`, tabindex: 0, role: "img", "aria-label": `${name}: ${here.length}` });
-      el("circle", { r: 34, class: "bg" }, g);
-      el("g", { class: "ic" }, g).innerHTML = ORBIT_ICON[icon];
-      const tipText = `${esc(name)}<small>${here.length} piece${here.length === 1 ? "" : "s"}${needs ? ` · ${needs} need${needs === 1 ? "s" : ""} you` : ""}</small>`;
-      g.onmouseenter = g.onfocus = () => showTip(x, y - 36, tipText);
-      g.onmouseleave = g.onblur = hideTip;
+      const col = document.createElement("section");
+      col.className = "wb-col";
+      col.style.setProperty("--c", ST_COL[i]);
+      col.innerHTML = `<div class="wb-ch">${svgOf(icon)}<span>${esc(name)}</span><span class="n">${here.length}</span>${needs ? `<span class="need">${needs} need${needs === 1 ? "s" : ""} you</span>` : ""}</div><div class="wb-bar"></div><div class="wb-list"></div>`;
+      const list = col.querySelector(".wb-list");
+      if (!here.length) list.innerHTML = `<div class="wb-empty">Nothing here</div>`;
+      for (const it of here) {
+        const who = ST_WHO[i], since = ago(it.since);
+        const b = document.createElement(it.open && it.open.link ? "a" : "button");
+        if (it.open && it.open.link) { b.href = it.open.link; b.target = "_blank"; b.rel = "noreferrer"; } else b.type = "button";
+        b.className = "wb-card" + (it.needs ? " needs" : "");
+        b.style.setProperty("--k", DOT[it.type][0]);
+        b.style.setProperty("--a", who[2]);
+        b.title = `${it.title}\n${DOT[it.type][1]} · ${name} · ${words(it)}${since ? ` · ${since}` : ""}${it.open ? "" : " · no link on the card yet"}`;
+        b.innerHTML = `<div class="wb-t">${esc(it.title || "Untitled")}</div><span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span><div class="wb-f">${it.needs ? `<span class="wb-chip you">Needs you</span>` : ""}<span class="wb-chip"><i></i>${esc(DOT[it.type][1])}</span><span>${esc(words(it))}</span>${since ? `<span>· ${esc(since)}</span>` : ""}</div>`;
+        if (!(it.open && it.open.link)) b.onclick = () => { if (it.open) open(it); };
+        list.append(b);
+      }
+      cols.append(col);
     });
+    [...cols.querySelectorAll(".wb-list")].forEach((l, k) => { l.scrollTop = keep[k] || 0; });
+    cols.scrollLeft = keepX;
     const needs = items.filter((z) => z.needs).length;
     sub.textContent = `${items.length} piece${items.length === 1 ? "" : "s"} in the loop${needs ? ` · ${needs} need${needs === 1 ? "s" : ""} you` : ""}`;
     const used = new Set(items.map((z) => z.type));
-    root.querySelector(".wo-key").innerHTML = Object.entries(DOT).filter(([k]) => used.has(k)).map(([, [c, n]]) => `<span><i style="background:${c}"></i>${n}</span>`).join("");
+    root.querySelector(".wb-key").innerHTML = Object.entries(DOT).filter(([k]) => used.has(k)).map(([, [c, n]]) => `<span><i style="background:${c}"></i>${n}</span>`).join("");
   }
   return {
     update(next) { const sig = JSON.stringify(next); if (sig === this.sig) return; this.sig = sig; items = next; draw(); },
-    dispose() { root.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey); root.replaceChildren(); },
+    dispose() { root.replaceChildren(); },
   };
 }
+
 
 
 export function apply(ctx) {
@@ -566,7 +559,7 @@ export function apply(ctx) {
   }
 
 
-  /** The workshop page: reads the board's three Canvases (never writes) and draws the orbit. */
+  /** The workshop page: reads the board's three Canvases (never writes) and draws the station board. */
   function Workshop() {
     const host = React.useRef(null);
     const [snap, setSnap] = React.useState(() => ctx.relay.snapshot());
@@ -590,7 +583,7 @@ export function apply(ctx) {
           let doc = emptyDoc();
           try { if (l) doc = parseDoc(l.content); } catch {}
           const sug = g ? parseSuggestions(g.content) : null;
-          if (!orbit) orbit = mountOrbit(host.current, open);
+          if (!orbit) orbit = mountBoard(host.current, open);
           orbit.update(workshopItems(data, doc, sug));
           setNote("");
         } catch (e) {
@@ -603,7 +596,7 @@ export function apply(ctx) {
       window.addEventListener("focus", tick);
       return () => { gone = true; clearInterval(timer); window.removeEventListener("focus", tick); if (orbit) orbit.dispose(); };
     }, [ready, snap.session]);
-    return h("div", { className: "wo" }, h("style", null, ORBIT_CSS), h("div", { ref: host, style: { position: "absolute", inset: 0 } }), (note || !ready) && h("div", { className: "wo-note" }, note || "Connecting to Workrooms…"));
+    return h("div", { className: "wb" }, h("style", null, WB_CSS), h("div", { ref: host, style: { position: "absolute", inset: 0, display: "flex", flexDirection: "column" } }), (note || !ready) && h("div", { className: "wb-note" }, note || "Connecting to Workrooms…"));
   }
 
   ctx.pages.register({ id: "garden", title: "Idea garden", primary: true, layout: "workspace", component: Garden, icon: ICON });
