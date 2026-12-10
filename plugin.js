@@ -588,12 +588,12 @@ export function mountBoard(root, open, hooks = {}) {
         b.title = `${it.title}\n${DOT[it.type][1]} · ${name} · ${words(it)}${since ? ` · ${since}` : ""}${it.open ? "" : " · no link on the card yet"}`;
         const img = it.thumb && /^(https:|data:image\/)/.test(it.thumb) ? it.thumb : "";
         const tall = it.type === "reel" || it.type === "clip" ? " tall" : "";
-        const title = `<div class="wb-t">${esc(it.title || "Untitled")}</div>`;
+        const title = `<div class="wb-t">${esc(String(it.title || "Untitled").replace(/\s+\d+\s?m(in)?$/i, ""))}</div>`;
         const top = img && it.wide ? `<img class="wb-img" src="${esc(img)}" alt="" loading="lazy">${title}`
           : (it.type === "reel" || it.type === "edit" || (it.type === "clip" && it.who)) ? `<div class="wb-row">${img ? `<img class="wb-mini${tall}" src="${esc(img)}" alt="" loading="lazy">` : `<span class="wb-mini${tall}"></span>`}${title}</div>`
           : title;
         if (img && it.wide) b.classList.add("has-img");
-        b.innerHTML = `${top}<span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span><div class="wb-f">${it.needs ? `<span class="wb-chip you">Needs you</span>` : ""}${it.brand === "paul-counsel" ? `<span class="wb-chip brand">Paul</span>` : ""}${it.locked && !it.handed ? `<span class="wb-chip locked">Locked</span>` : ""}<span class="wb-chip"><i></i>${esc(DOT[it.type][1])}</span><span>${esc(words(it))}</span>${since ? `<span>· ${esc(since)}</span>` : ""}${it.project ? `<span>· ${esc(it.project)}</span>` : ""}</div>`;
+        b.innerHTML = `${top}<span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span><div class="wb-f">${it.needs ? `<span class="wb-chip you">Needs you</span>` : ""}${it.brand === "paul-counsel" ? `<span class="wb-chip brand">Paul</span>` : ""}${it.locked && !it.handed ? `<span class="wb-chip locked">Locked</span>` : ""}${it.needs ? "" : `<span>${esc(words(it))}</span>`}</div>`;
         if (!(it.open && it.open.link)) b.onclick = () => { if (it.open) open(it); };
         if (!it.live && !it.handed) {
           b.draggable = true;
