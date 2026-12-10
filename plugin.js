@@ -20,6 +20,8 @@ const SUGGEST = "e9974f46-e6a3-451a-a830-855e53b33845";
 const LANES = [["data", "From your data"], ["remake", "Remake a winner"], ["outside", "From outside"]];
 const POLL_MS = 20000;
 const AGENT = "3b6b757e0baac9dfd36139e318c060869a121444d4852fce55faa17bcb1940ec";
+const OTTO = "81c09ef87e22b91a293e65e164871389d48fef845148e0ce905ef4cfc4e3d5ef";
+const PACKAGE_DESK = "6b99012791eefb0287acf73e04ddcf66ab387bbe725c70624ee51e0f68dc00d4";
 const W = 210;
 const GRID = 13, COLW = 234, GAP = 20;
 const KEY = "bravebrand.idea-garden.layout.1"; // version 1: this device only
@@ -168,8 +170,8 @@ export const learnText = (x, read) =>
 
 /* The shared layout: maps of entries, each entry stamped with when it changed (`t`). Version 3 added notes and settings;
    earlier plugins refuse it rather than save it without them. */
-const PARTS = ["pos", "groups", "chats", "pending", "notes", "settings"];
-export const emptyDoc = () => ({ v: 3, pos: {}, groups: {}, chats: {}, pending: {}, notes: {}, settings: {} });
+const PARTS = ["pos", "groups", "chats", "pending", "notes", "settings", "moves", "locks"];
+export const emptyDoc = () => ({ v: 3, pos: {}, groups: {}, chats: {}, pending: {}, notes: {}, settings: {}, moves: {}, locks: {} });
 const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 /** Newest change to each entry wins; equal times pick the same side on every device. */
 export function merge(a, b) {
@@ -364,15 +366,60 @@ export function workshopItems(data, doc, sug, now = Date.now()) {
   if (feed) {
     const yt = Array.isArray(feed.youtube) ? feed.youtube : [];
     if (yt.length) for (let i = out.length - 1; i >= 0; i--) if (out[i].status === "published") out.splice(i, 1);
-    for (const v of yt) out.push({ id: v.id, title: v.title, station: 7, type: "long", needs: false, since: v.at, open: { link: v.url }, status: "published", thumb: v.thumb, wide: true, brand: "bravebrand" });
+    for (const v of yt) out.push({ id: v.id, title: v.title, station: 7, type: "long", needs: false, since: v.at, open: { link: v.url }, status: "published", thumb: v.thumb, wide: true, brand: "bravebrand", live: true });
     for (const p of Array.isArray(feed.social) ? feed.social : [])
       out.push({ id: p.id, title: p.title, station: 6, type: "reel", needs: false, since: p.at, open: p.links && p.links[0] ? { link: p.links[0].url } : null,
-        status: p.status === "scheduled" ? "scheduled" : "posted", thumb: p.thumb || null, brand: p.brand, platforms: p.platforms || [], when: p.at });
+        status: p.status === "scheduled" ? "scheduled" : "posted", thumb: p.thumb || null, brand: p.brand, platforms: p.platforms || [], when: p.at, live: true });
     for (const e of Array.isArray(feed.edits) ? feed.edits : [])
       out.push({ id: e.id, title: e.title, station: e.clip ? 4 : 3, type: e.clip ? "clip" : "edit", needs: false, since: e.at, open: { link: e.url },
-        status: e.rendered ? "exported" : "editing", thumb: e.thumb || null, brand: e.brand, who: e.who, project: e.project || "" });
+        status: e.rendered ? "exported" : "editing", thumb: e.thumb || null, brand: e.brand, who: e.who, project: e.project || "", cut: e.id.replace(/^cut:/, "") });
+  }
+  // Handoffs made by dragging (doc.moves) and edits Luke has locked (doc.locks).
+  const moves = (doc && doc.moves) || {}, locks = (doc && doc.locks) || {};
+  for (const it of out.slice()) {
+    if (locks[it.id] && locks[it.id].on) it.locked = true;
+    const m = moves[it.id];
+    if (m && m.chat && typeof m.to === "number" && m.to > it.station) {
+      it.station = m.to; it.handed = m.kind; it.open = { chat: m.chat }; it.who = m.kind === "package" ? "Package desk" : "Otto"; it.needs = false; it.live = false;
+    }
+    const c = moves["clips:" + it.id];
+    if (c && c.chat) {
+      it.clipsAsked = true;
+      out.push({ id: "clips:" + it.id, title: `Clips from ${it.title}`, station: 4, type: "clip", needs: false, since: c.at || "", open: { chat: c.chat }, handed: "clips", who: "Otto", brand: it.brand });
+    }
   }
   return out;
+}
+
+/** May `it` be dropped on station `to`? `kind` names the handoff; `why` says why not (empty: say nothing). */
+export function dropRule(it, to) {
+  const from = it.station;
+  if (to === from) return { ok: false, why: "" };
+  if (it.live) return { ok: false, why: "This one is live on YouTube or Social studio, so it stays where it really is." };
+  if (it.handed) return { ok: false, why: "Already handed over. Open the card to see its chat." };
+  if (to < from) return { ok: false, why: "Cards only move forward. Tell the desk in its chat what needs redoing." };
+  if (to === 5 && (it.type === "clip" || it.type === "reel" || it.type === "thumb")) return { ok: false, why: "Package is for long-form YouTube videos, so clips don't go there." };
+  if (from === 2 && to === 3 && it.type === "long") return { ok: true, kind: "edit" };
+  if (from === 3 && to === 4 && it.type === "edit") return it.clipsAsked ? { ok: false, why: "Otto already has the clips for this one." } : { ok: true, kind: "clips" };
+  if (from === 3 && to === 5 && it.type === "edit") return it.locked ? { ok: true, kind: "package" } : { ok: false, why: "Lock the edit first (the lock on its card): only a finished long-form edit goes to Package." };
+  if (from === 5 && to === 6) return { ok: false, why: "Sending to YouTube as unlisted comes with the next backend update." };
+  return { ok: false, why: to === from + 1 ? "That handoff isn't on the board yet." : "One station at a time." };
+}
+
+/** The chat a handoff opens: its name, who is briefed, the first message and the chat's Canvas. */
+export function brief(kind, it) {
+  const t = it.title || "Untitled";
+  const link = it.open && it.open.link ? it.open.link : "";
+  if (kind === "edit") {
+    const text = `The shoot for "${t}" is done and the recording is in Cutline (look for the newest "Recording …" project).${link ? ` Script and notes: ${link}` : ""}\n\nStart with your edit plan, not cuts. Read the whole transcript first, then give me:\n1. The structure you propose, with timestamps\n2. What to cut and why (dead air, repeats, tangents)\n3. Where the hook and the payoff are\n4. Anything you're unsure of\n\nWait for my go before you cut. (Edit plan first: content-workshop AGENTS.md.)`;
+    return { name: `✂️ Edit · ${t}`, agent: OTTO, who: "Otto", text, canvas: `# Edit · ${t}\n\nHanded over from the Workshop board.\n\n${text}\n` };
+  }
+  if (kind === "clips") {
+    const text = `Cut clips from "${t}": ${link}\n\nFirst a short list of the moments you'd pull, with timestamps and why each works as a reel. Wait for my go before you cut.`;
+    return { name: `🎬 Clips · ${t}`, agent: OTTO, who: "Otto", text, canvas: `# Clips · ${t}\n\n${text}\n` };
+  }
+  const text = `Package "${t}" for YouTube. The locked edit is in Cutline: ${link}${it.cut ? ` (project ${it.cut}; read the transcript there)` : ""}\n\nSame as the Long Way: titles across angles first, then the thumbnail brief and description once I've picked.`;
+  return { name: `📦 Package · ${t}`, agent: PACKAGE_DESK, who: "the Package desk", text, canvas: `# Package · ${t}\n\n${text}\n` };
 }
 
 const ST_ICON = {
@@ -427,6 +474,16 @@ const WB_CSS = `
 .wb-seg{display:flex;gap:2px;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:8px;padding:2px}
 .wb-seg button{font:inherit;font-size:12px;border:0;background:transparent;color:var(--text-subtle);padding:4px 10px;border-radius:6px;cursor:pointer}
 .wb-seg button.on{background:var(--surface-panel);color:var(--text-standard)}
+.wb-col.drop-ok{box-shadow:0 0 0 2px var(--c) inset;background:color-mix(in srgb,var(--c) 10%,var(--surface-base))}
+.wb-col.drop-no{box-shadow:0 0 0 2px color-mix(in srgb,currentColor 18%,transparent) inset;opacity:.7}
+.wb-card.dragging{opacity:.45}
+.wb-lock{display:inline-grid;place-items:center;width:22px;height:20px;border-radius:5px;cursor:pointer;color:var(--text-subtle);background:color-mix(in srgb,currentColor 6%,transparent)}
+.wb-lock svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wb-lock:hover{color:var(--text-standard)}.wb-lock.on{color:#16314C;background:#9FD8B4}
+.wb-chip.locked{background:color-mix(in srgb,#9FD8B4 25%,transparent);color:color-mix(in srgb,#9FD8B4 70%,var(--text-standard))}
+.wb-toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;max-width:min(560px,90%);padding:10px 12px 10px 16px;border-radius:10px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 14%,transparent);box-shadow:0 8px 28px rgba(0,0,0,.35);font-size:13px;z-index:5}
+.wb-toast[hidden]{display:none}
+.wb-toast button{font:inherit;font-size:12.5px;font-weight:600;border:0;border-radius:7px;padding:5px 11px;cursor:pointer;background:#BDDDF0;color:#16314C;flex:none}
 .wb-note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:24px;color:var(--text-subtle)}
 `;
 const STATUS_WORDS = {
@@ -439,8 +496,9 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const ago = (s) => { const t = Date.parse(s || ""); if (isNaN(t)) return ""; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "today" : d === 1 ? "1 day" : `${d} days`; };
 
 /** Draws the board in `root`: one column per station, one card per piece. `open(item)` runs on click. */
-export function mountBoard(root, open) {
-  root.innerHTML = `<div class="wb-top"><b>The workshop</b><span class="sub"></span><span class="sp"></span><div class="wb-key"></div><div class="wb-seg" role="group" aria-label="Whose work"><button type="button" data-b="all">All</button><button type="button" data-b="bravebrand">BraveBrand</button><button type="button" data-b="paul-counsel">Paul Counsel</button></div></div><div class="wb-cols"></div>`;
+/** `hooks.handoff(item, kind)` briefs the next desk (a promise of the chat id); `hooks.lock(item, on)` marks an edit locked. */
+export function mountBoard(root, open, hooks = {}) {
+  root.innerHTML = `<div class="wb-top"><b>The workshop</b><span class="sub"></span><span class="sp"></span><div class="wb-key"></div><div class="wb-seg" role="group" aria-label="Whose work"><button type="button" data-b="all">All</button><button type="button" data-b="bravebrand">BraveBrand</button><button type="button" data-b="paul-counsel">Paul Counsel</button></div></div><div class="wb-cols"></div><div class="wb-toast" role="status" hidden></div>`;
   const cols = root.querySelector(".wb-cols"), sub = root.querySelector(".sub");
   let items = [];
   const BKEY = "bravebrand.workshop.brand";
@@ -449,12 +507,46 @@ export function mountBoard(root, open) {
   const paintSeg = () => seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.b === brand));
   seg.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; brand = b.dataset.b; try { localStorage.setItem(BKEY, brand); } catch {} paintSeg(); draw(); };
   paintSeg();
-  const WHO = { Otto: ["Otto", "O", "#F2B705"], Claude: ["Claude", "C", "#D97757"], Luke: ["Luke", "L", "#BDDDF0"] };
+  const WHO = { Otto: ["Otto", "O", "#F2B705"], Claude: ["Claude", "C", "#D97757"], Luke: ["Luke", "L", "#BDDDF0"], "Package desk": ["Package desk", "PD", "#EB86C7"] };
+  const HANDED = { edit: "Briefed Otto: edit plan first", clips: "Asked Otto for clips", package: "With the Package desk" };
+  const toast = root.querySelector(".wb-toast");
+  let dragIt = null, toastTimer = 0, waiting = null;
+  function say(html, ms = 6000) {
+    clearTimeout(toastTimer);
+    toast.innerHTML = html; toast.hidden = false;
+    if (ms) toastTimer = setTimeout(() => { toast.hidden = true; }, ms);
+  }
+  toast.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.do === "undo" && waiting) { clearTimeout(waiting.timer); waiting = null; say("Undone. Nothing was sent.", 3000); }
+    else if (b.dataset.do === "open" && b.dataset.chat) { toast.hidden = true; open({ open: { chat: b.dataset.chat } }); }
+  };
+  /** A drop waits 10 seconds for Undo, then briefs the desk. One at a time. */
+  function hand(it, kind) {
+    if (waiting) { clearTimeout(waiting.timer); fire(waiting); }
+    const who = kind === "package" ? "the Package desk" : "Otto";
+    const w = { it, kind, timer: 0 };
+    let left = 10;
+    const tick = () => say(`<span>Briefing ${who} on <b>${esc(it.title)}</b> in ${left}s</span><button type="button" data-do="undo">Undo</button>`, 0);
+    tick();
+    w.timer = setInterval(() => { left -= 1; if (left > 0) tick(); else { clearInterval(w.timer); if (waiting === w) { waiting = null; fire(w); } } }, 1000);
+    waiting = w;
+  }
+  function fire(w) {
+    clearInterval(w.timer);
+    const who = w.kind === "package" ? "the Package desk" : "Otto";
+    say(`<span>Opening a chat with ${who}…</span>`, 0);
+    Promise.resolve(hooks.handoff ? hooks.handoff(w.it, w.kind) : Promise.reject(new Error("This board can't hand over yet.")))
+      .then((chat) => say(`<span>Briefed ${who} on <b>${esc(w.it.title)}</b>.</span><button type="button" data-do="open" data-chat="${esc(chat || "")}">Open chat</button>`, 12000))
+      .catch((e) => say(`<span>Couldn't brief ${who}. ${esc((e && e.message) || e)}</span>`, 12000));
+  }
+  const clearDrop = () => cols.querySelectorAll(".wb-col").forEach((c) => c.classList.remove("drop-ok", "drop-no"));
   const day = (s) => { const t = new Date(s); return isNaN(t) ? "" : t.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }); };
   const PL = { instagram: "IG", facebook: "FB", youtube: "YT" };
   const svgOf = (icon) => `<svg viewBox="-12 -12 24 24" aria-hidden="true">${ST_ICON[icon]}</svg>`;
   function words(it) {
     if (it.type === "idea") return it.open && it.open.chat ? "In its chat" : "In the garden";
+    if (it.handed) return HANDED[it.handed] || "Handed over";
     if (it.type === "lesson") return "Suggestion";
     if ((it.type === "clip" || it.type === "thumb") && it.status === "idea") return "Planned";
     if (it.type === "reel") return `${it.status === "scheduled" ? "Scheduled" : "Posted"} ${day(it.when)}${it.platforms && it.platforms.length ? " · " + it.platforms.map((x) => PL[x] || x).join(" ") : ""}`;
@@ -472,6 +564,20 @@ export function mountBoard(root, open) {
       col.style.setProperty("--c", ST_COL[i]);
       col.innerHTML = `<div class="wb-ch">${svgOf(icon)}<span>${esc(name)}</span><span class="n">${here.length}</span>${needs ? `<span class="need">${needs} need${needs === 1 ? "s" : ""} you</span>` : ""}</div><div class="wb-bar"></div><div class="wb-list"></div>`;
       const list = col.querySelector(".wb-list");
+      col.addEventListener("dragover", (e) => {
+        if (!dragIt) return;
+        const r = dropRule(dragIt, i);
+        if (!r.ok && !r.why) return;
+        e.preventDefault();
+        if (!col.classList.contains(r.ok ? "drop-ok" : "drop-no")) { clearDrop(); col.classList.add(r.ok ? "drop-ok" : "drop-no"); }
+      });
+      col.addEventListener("drop", (e) => {
+        e.preventDefault();
+        const it = dragIt; dragIt = null; clearDrop();
+        if (!it) return;
+        const r = dropRule(it, i);
+        if (r.ok) hand(it, r.kind); else if (r.why) say(`<span>${esc(r.why)}</span>`);
+      });
       if (!here.length) list.innerHTML = `<div class="wb-empty">Nothing here</div>`;
       for (const it of here) {
         const who = (it.who && WHO[it.who]) || ST_WHO[i], since = it.type === "reel" ? "" : ago(it.since);
@@ -488,8 +594,25 @@ export function mountBoard(root, open) {
           : (it.type === "reel" || it.type === "edit" || (it.type === "clip" && it.who)) ? `<div class="wb-row">${img ? `<img class="wb-mini${tall}" src="${esc(img)}" alt="" loading="lazy">` : `<span class="wb-mini${tall}"></span>`}${title}</div>`
           : title;
         if (img && it.wide) b.classList.add("has-img");
-        b.innerHTML = `${top}<span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span><div class="wb-f">${it.needs ? `<span class="wb-chip you">Needs you</span>` : ""}${it.brand === "paul-counsel" ? `<span class="wb-chip brand">Paul</span>` : ""}<span class="wb-chip"><i></i>${esc(DOT[it.type][1])}</span><span>${esc(words(it))}</span>${since ? `<span>· ${esc(since)}</span>` : ""}${it.project ? `<span>· ${esc(it.project)}</span>` : ""}</div>`;
+        b.innerHTML = `${top}<span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span><div class="wb-f">${it.needs ? `<span class="wb-chip you">Needs you</span>` : ""}${it.brand === "paul-counsel" ? `<span class="wb-chip brand">Paul</span>` : ""}${it.locked && !it.handed ? `<span class="wb-chip locked">Locked</span>` : ""}<span class="wb-chip"><i></i>${esc(DOT[it.type][1])}</span><span>${esc(words(it))}</span>${since ? `<span>· ${esc(since)}</span>` : ""}${it.project ? `<span>· ${esc(it.project)}</span>` : ""}</div>`;
         if (!(it.open && it.open.link)) b.onclick = () => { if (it.open) open(it); };
+        if (!it.live && !it.handed) {
+          b.draggable = true;
+          b.addEventListener("dragstart", (e) => { dragIt = it; b.classList.add("dragging"); try { e.dataTransfer.setData("text/plain", it.title || ""); e.dataTransfer.effectAllowed = "move"; } catch {} });
+          b.addEventListener("dragend", () => { dragIt = null; b.classList.remove("dragging"); clearDrop(); });
+        } else b.draggable = false;
+        if (it.type === "edit" && !it.handed && hooks.lock) {
+          const l = document.createElement("span");
+          l.className = "wb-lock" + (it.locked ? " on" : "");
+          l.setAttribute("role", "button");
+          l.tabIndex = 0;
+          l.title = it.locked ? "Locked: the edit is final. Click to unlock." : "Lock this edit when it's final, so it can go to Package.";
+          l.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${it.locked ? "M8 11V7a4 4 0 0 1 8 0v4" : "M8 11V7a4 4 0 0 1 7.5-2"}"/></svg>`;
+          const flip = (e) => { e.preventDefault(); e.stopPropagation(); hooks.lock(it, !it.locked); it.locked = !it.locked; draw(); };
+          l.onclick = flip;
+          l.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") flip(e); };
+          b.querySelector(".wb-f").prepend(l);
+        }
         list.append(b);
       }
       cols.append(col);
@@ -605,7 +728,8 @@ export function apply(ctx) {
   }
 
 
-  /** The workshop page: reads the board's three Canvases (never writes) and draws the station board. */
+  /** The workshop page: reads the board's three Canvases and draws the station board. Dragging a card forward
+   * briefs the next desk in a new chat; the move and edit locks are kept in the shared layout (`moves`, `locks`). */
   function Workshop() {
     const host = React.useRef(null);
     const [snap, setSnap] = React.useState(() => ctx.relay.snapshot());
@@ -616,6 +740,23 @@ export function apply(ctx) {
       if (!ready || !host.current) return undefined;
       const s = snap.session;
       let gone = false, orbit = null;
+      const st = createStore(s, snap.scope || "", () => { if (!gone) load(); });
+      const hooks = {
+        lock: (it, on) => st.set("locks", it.id, { on }),
+        async handoff(it, kind) {
+          const b = brief(kind, it);
+          const id = crypto.randomUUID();
+          const members = [b.agent, ...watchersOf(st.doc(), b.agent)];
+          const { ready } = s.channelWrites.start(id, b.name.slice(0, 110), members, undefined, true, { canvas: b.canvas, apply: () => s.canvas.save(id, b.canvas, undefined) });
+          await ready;
+          const to = kind === "edit" ? 3 : kind === "clips" ? 4 : 5;
+          st.set("moves", kind === "clips" ? "clips:" + it.id : it.id, { to, kind, chat: id, at: new Date().toISOString(), title: it.title || "" });
+          // Send only once the chat really exists, so a failure never leaves a stray message.
+          s.messages.send(id, b.text, [b.agent]);
+          load();
+          return id;
+        },
+      };
       const open = (it) => {
         if (it.open && it.open.chat) go(snap, it.open.chat);
         else if (it.open && it.open.garden) ctx.navigation.open({ version: 1, kind: "plugin", pluginId: "bravebrand.idea-garden", pageId: "garden" });
@@ -628,19 +769,21 @@ export function apply(ctx) {
           const data = JSON.parse(String(c.content).replace(/^\s*```(?:json)?\s*/, "").replace(/\s*```\s*$/, ""));
           let doc = emptyDoc();
           try { if (l) doc = parseDoc(l.content); } catch {}
+          doc = merge(doc, st.doc());
           const sug = g ? parseSuggestions(g.content) : null;
-          if (!orbit) orbit = mountBoard(host.current, open);
+          if (!orbit) orbit = mountBoard(host.current, open, hooks);
           orbit.update(workshopItems(data, doc, sug));
           setNote("");
         } catch (e) {
           if (!gone && !orbit) setNote(`Couldn't load the workshop. ${(e && e.message) || e}`);
         }
       }
+      st.pull().catch(() => {});
       load();
-      const tick = () => document.visibilityState !== "hidden" && load();
+      const tick = () => document.visibilityState !== "hidden" && (st.pull().catch(() => {}), load());
       const timer = setInterval(tick, 30000);
       window.addEventListener("focus", tick);
-      return () => { gone = true; clearInterval(timer); window.removeEventListener("focus", tick); if (orbit) orbit.dispose(); };
+      return () => { gone = true; clearInterval(timer); window.removeEventListener("focus", tick); st.dispose(); if (orbit) orbit.dispose(); };
     }, [ready, snap.session]);
     return h("div", { className: "wb" }, h("style", null, WB_CSS), h("div", { ref: host, style: { position: "absolute", inset: 0, display: "flex", flexDirection: "column" } }), (note || !ready) && h("div", { className: "wb-note" }, note || "Connecting to Workrooms…"));
   }

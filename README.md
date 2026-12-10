@@ -24,3 +24,12 @@ One column per station (Idea garden → Learn), each in its own colour, one card
 clip or post, thumbnails, Learn suggestion), who has it (avatar), status and how long it has been there. Cards waiting on
 Luke have a baby-blue outline and the column shows a count. Click opens the idea's chat, the garden or the card's link.
 Reads the board's three Canvases every 30 s and never writes. Replaced the orbit on 2026-12-09 (Luke).
+
+### Handoffs by dragging
+
+Drag a card one station forward and, after a 10-second Undo, the board opens a desk chat and briefs the agent:
+Shoot → Edit (Otto: the recording is in Cutline, edit plan first), Edit → Clips (Otto), Edit → Package (Package desk;
+only edits marked Locked with the lock on the card; clips never go to Package). Package → Publish comes with the
+backend's unlisted YouTube upload. Live cards (YouTube, Social studio) don't drag; backward drags only explain why.
+The move and locks are saved in the shared layout Canvas (`moves`, `locks`), so every device sees the card at its
+new station with a link to its chat.
