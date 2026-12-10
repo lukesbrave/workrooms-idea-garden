@@ -444,7 +444,7 @@ const WB_CSS = `
 .wb-top b{font-size:12px;letter-spacing:.16em;text-transform:uppercase;font-weight:600}
 .wb-top .sub{color:var(--text-subtle);font-size:12.5px}
 .wb-top .sp{flex:1}
-.wb-key{display:flex;gap:14px;flex-wrap:wrap;color:var(--text-subtle);font-size:12px}.wb-key span{display:flex;align-items:center;gap:6px}.wb-key i{width:8px;height:8px;border-radius:2px}
+.wb-key{display:none;gap:14px;flex-wrap:wrap;color:var(--text-subtle);font-size:12px}.wb-key span{display:flex;align-items:center;gap:6px}.wb-key i{width:8px;height:8px;border-radius:2px}
 .wb-cols{flex:1;min-height:0;display:flex;gap:10px;padding:14px 16px 16px;overflow-x:auto;overflow-y:hidden}
 .wb-col{flex:0 0 268px;display:flex;flex-direction:column;min-height:0;border-radius:12px;background:color-mix(in srgb,currentColor 3.5%,var(--surface-base))}
 .wb-ch{display:flex;align-items:center;gap:8px;padding:11px 12px 9px;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:600}
@@ -455,19 +455,18 @@ const WB_CSS = `
 .wb-bar{height:3px;margin:0 12px 8px;border-radius:3px;background:var(--c)}
 .wb-list{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 10px;display:flex;flex-direction:column;gap:8px}
 .wb-empty{color:var(--text-subtle);font-size:12.5px;padding:6px 6px}
-.wb-card{flex:none;text-decoration:none;position:relative;text-align:left;font:inherit;color:inherit;width:100%;border:1px solid color-mix(in srgb,currentColor 9%,transparent);background:var(--surface-panel);border-radius:10px;padding:10px 11px 9px 13px;cursor:pointer;display:grid;gap:8px;overflow:hidden;transition:border-color .12s,transform .12s}
-.wb-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--k)}
-.wb-card:hover,.wb-card:focus-visible{border-color:color-mix(in srgb,var(--k) 70%,transparent);outline:none;transform:translateY(-1px)}
+.wb-card{flex:none;text-decoration:none;position:relative;text-align:left;font:inherit;color:inherit;width:100%;border:1px solid color-mix(in srgb,currentColor 9%,transparent);background:var(--surface-panel);border-radius:10px;padding:10px 11px 9px 11px;cursor:pointer;display:grid;gap:8px;overflow:hidden;transition:border-color .12s,transform .12s}
+.wb-card:hover,.wb-card:focus-visible{border-color:color-mix(in srgb,currentColor 24%,transparent);outline:none;transform:translateY(-1px)}
 .wb-card.needs{box-shadow:0 0 0 1.5px #BDDDF0 inset}
 .wb-t{font-size:13.5px;line-height:1.35;font-weight:500;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-right:26px}
 .wb-av{position:absolute;top:9px;right:9px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:9.5px;font-weight:700;color:#16314C;background:var(--a)}
 .wb-f{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--text-subtle)}
-.wb-chip{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 7px;background:color-mix(in srgb,var(--k) 18%,transparent);color:color-mix(in srgb,var(--k) 55%,var(--text-standard))}
-.wb-chip i{width:6px;height:6px;border-radius:50%;background:var(--k)}
+.wb-chip{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 7px;background:color-mix(in srgb,currentColor 7%,transparent);color:var(--text-subtle)}
+.wb-chip i{display:none}
 .wb-chip.you{background:#BDDDF0;color:#16314C}
-.wb-img{display:block;width:calc(100% + 24px);margin:-10px -11px 0 -13px;aspect-ratio:16/9;object-fit:cover;background:color-mix(in srgb,currentColor 8%,transparent)}
+.wb-img{display:block;width:calc(100% + 22px);margin:-10px -11px 0 -11px;aspect-ratio:16/9;object-fit:cover;background:color-mix(in srgb,currentColor 8%,transparent)}
 .wb-row{display:flex;gap:10px;align-items:flex-start}.wb-row .wb-t{flex:1}
-.wb-mini{flex:none;width:64px;aspect-ratio:16/9;border-radius:5px;object-fit:cover;background:color-mix(in srgb,var(--k) 22%,transparent)}
+.wb-mini{flex:none;width:64px;aspect-ratio:16/9;border-radius:5px;object-fit:cover;background:color-mix(in srgb,currentColor 8%,transparent)}
 .wb-mini.tall{width:36px;aspect-ratio:9/16}
 .wb-card.has-img .wb-t{padding-right:0}.wb-card.has-img .wb-av{top:auto;bottom:9px}
 .wb-chip.brand{background:color-mix(in srgb,#C9A227 22%,transparent);color:color-mix(in srgb,#C9A227 70%,var(--text-standard))}
