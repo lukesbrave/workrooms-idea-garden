@@ -48,7 +48,7 @@ const CSS = `
 .ig-stage{position:absolute;inset:0;touch-action:none;cursor:grab;background-image:radial-gradient(color-mix(in srgb,currentColor 18%,transparent) 1px,transparent 1px);background-size:26px 26px}
 .ig-stage.pan{cursor:grabbing}.ig-world{position:absolute;left:0;top:0;transform-origin:0 0}
 .ig-card{position:absolute;width:${W}px;min-height:124px;display:flex;flex-direction:column;background:var(--k,#BDDDF0);color:#16314C;border:0;border-radius:18px;padding:16px 16px 13px;cursor:grab;user-select:none;touch-action:none;box-shadow:0 1px 2px rgb(22 49 76/.10),0 6px 16px -4px rgb(22 49 76/.22);transition:box-shadow .15s}.ig-card:hover{box-shadow:0 2px 4px rgb(22 49 76/.12),0 12px 26px -6px rgb(22 49 76/.28)}.ig-card.dark{color:#fff}
-.ig-card.drag{z-index:50;cursor:grabbing}.ig-card.over,.ig-bin.over{outline:3px solid #ffd84d}.ig-card.over::after{content:"Drop to group";position:absolute;left:50%;top:-12px;transform:translateX(-50%);background:#ffd84d;color:#222;font:600 11px/1 system-ui;padding:4px 8px;border-radius:999px;white-space:nowrap;pointer-events:none}.ig-card.sel{outline:2px solid currentColor}
+.ig-card.drag{z-index:50;cursor:grabbing}.ig-card.over,.ig-bin.over{outline:3px solid #ffd84d}.ig-card.over::after{content:"Drop to group";position:absolute;left:50%;top:-12px;transform:translateX(-50%);background:#ffd84d;color:#222;font:600 11px/1 system-ui;padding:4px 8px;border-radius:999px;white-space:nowrap;pointer-events:none}.ig-card.sel{outline:2px solid currentColor}.ig-card.ig-flash{animation:ig-flash 1.6s ease-out 2}@keyframes ig-flash{0%{box-shadow:0 0 0 0 rgb(255 216 77/.95)}100%{box-shadow:0 0 0 18px rgb(255 216 77/0)}}
 .ig-card b{display:block;line-height:1.3;font-size:15.5px;font-weight:500;letter-spacing:-.005em;flex:1}.ig-card .ig-cf{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;font-size:12px}.ig-card .ig-cf>span:first-child{opacity:.75}.ig-card .ig-go{width:28px;height:28px;flex:none;border-radius:50%;background:#16314C;color:#fff;display:grid;place-content:center;font-size:13px;opacity:1}.ig-card.dark .ig-go{background:#fff;color:#16314C}.ig-card .ig-tag{align-self:flex-start;background:#16314C;color:#fff}.ig-card .ig-tag.plain{background:rgb(22 49 76/.12);color:inherit}.ig-card.dark .ig-tag{background:#F4E55E;color:#16314C}.ig-card.dark .ig-tag.plain{background:rgb(255 255 255/.16);color:#fff}
 .ig-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 .ig-tag{display:inline-block;margin-top:7px;background:#ffd84d;color:#14233f;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:600}
@@ -317,6 +317,15 @@ export function createStore(session, scope, changed) {
   return self;
 }
 
+/** Route params that open the garden on one idea: { focus: "<idea id>" }. */
+export function validFocus(p) {
+  return !!p && typeof p === "object" && !Array.isArray(p) && typeof p.focus === "string" && /^[\w:.-]{1,120}$/.test(p.focus);
+}
+export function focusOf(target) {
+  const r = target && target.kind === "page" && target.route;
+  return r && r.version === 1 && validFocus(r.params) ? r.params.focus : null;
+}
+
 export function apply(ctx) {
   const React = ctx.react;
   const h = React.createElement;
@@ -334,8 +343,10 @@ export function apply(ctx) {
     return () => { if (face) document.fonts.delete(face); };
   });
 
-  function Garden() {
+  function Garden(props) {
     const host = React.useRef(null);
+    const target = props && props.navigation && props.navigation.target;
+    const focusId = focusOf(target);
     const [snap, setSnap] = React.useState(() => ctx.relay.snapshot());
     React.useEffect(() => ctx.relay.subscribe(() => setSnap(ctx.relay.snapshot())), []);
     const [view, setView] = React.useState({ loaded: false, error: "" });
@@ -377,6 +388,11 @@ export function apply(ctx) {
         if (store.current === s) store.current = null;
       };
     }, [ready, snap.session, snap.scope]);
+    // Opened for one idea (from the Workshop board): show it once the board is there.
+    React.useEffect(() => {
+      if (!focusId || !view.loaded || !board.current) return;
+      board.current.focus(focusId);
+    }, [focusId, target, view.loaded]);
     return h(
       "div",
       { className: "ig" },
@@ -410,7 +426,7 @@ export function apply(ctx) {
   }
 
 
-  ctx.pages.register({ id: "garden", title: "Idea garden", primary: true, layout: "workspace", component: Garden, icon: ICON });
+  ctx.pages.register({ id: "garden", title: "Idea garden", primary: true, layout: "workspace", component: Garden, icon: ICON, route: { version: 1, validate: validFocus } });
 }
 
 const ICON = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8a8f98" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h1m8-9v1m8 8h1M5.6 5.6l.7.7m12.1-.7-.7.7M9 16a5 5 0 1 1 6 0 3.5 3.5 0 0 0-1 3 2 2 0 0 1-4 0 3.5 3.5 0 0 0-1-3M9.700 17h4.600"/></svg>');
@@ -606,6 +622,24 @@ function mount(root, store, api) {
     }
     drawSug();
     says();
+    if (want) focusNow();
+  }
+  /** Bring one idea into view and open it (the Workshop board's "Open in the Idea garden"). Waits for it to load. */
+  let want = null;
+  function focus(id) { want = { id, until: Date.now() + 15000 }; if (S.cards.length) update(); }
+  function focusNow() {
+    if (!want || Date.now() > want.until) { want = null; return; }
+    let c = S.cards.find((q) => q.id === want.id);
+    if (!c) return;
+    want = null;
+    if (c.root) c = S.cards.find((q) => q.id === c.root) || c;
+    const r = rect(c), w = stage.clientWidth || 1000, t = stage.clientHeight || 700, z = Math.max(0.8, Math.min(1.1, (v && v.z) || 1));
+    v = { z, x: w / 2 - (r.x + r.w / 2) * z - (w > 900 ? 170 : 0), y: t / 2 - (r.y + r.h / 2) * z };
+    place();
+    saveView();
+    open(c.id);
+    const e = [...world.querySelectorAll(".ig-card[data-id]")].find((q) => q.dataset.id === c.id);
+    if (e) { e.classList.remove("ig-flash"); void e.offsetWidth; e.classList.add("ig-flash"); }
   }
   /** The Suggestions button (with how many wait for a choice) and, when open, the panel of Learn's cards. */
   function drawSug() {
@@ -1388,6 +1422,7 @@ function mount(root, store, api) {
   update();
   return {
     update,
+    focus,
     dispose() {
       stopEdit();
       gone = true;
